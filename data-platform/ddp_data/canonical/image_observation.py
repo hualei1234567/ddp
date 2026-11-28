@@ -52,6 +52,24 @@ FRAME_LOCATOR_SEPARATOR = "#frame="
 #: 默认编码：解码器给出像素格式时以其为准，否则如实登记 ARRAY（未压缩数组）。
 DEFAULT_ENCODING = "ARRAY"
 
+#: 像素格式 → (通道数)。**只登记能直接推出紧凑数组形状的格式**：
+#: - 打包 RGB/BGR/RGBA 与灰度：``(H, W, C)`` 就是解码数组形状；
+#: - 平面 YUV（yuv420p 等，pusht 样本即 AV1/yuv420p）：解码后是 Y/U/V 三个
+#:   独立平面或 YUV420 布局，``(H, W, 3)`` **不成立**——此时宁可不给 shape，
+#:   也不写一个错的。
+_PACKED_CHANNELS: dict[str, int] = {
+    "rgb24": 3,
+    "bgr24": 3,
+    "rgba": 4,
+    "bgra": 4,
+    "argb": 4,
+    "abgr": 4,
+    "gray": 1,
+    "gray8": 1,
+    "gray16le": 1,
+    "gray16be": 1,
+}
+
 _NS_PER_SECOND = 1_000_000_000
 
 
@@ -94,6 +112,11 @@ class FrameLocator:
         return f"{self.source_object_key}{FRAME_LOCATOR_SEPARATOR}{self.frame_index}"
 
 
+def _packed_channel_count(pixel_format: str | None) -> int | None:
+    """打包格式的通道数；平面 YUV / 未知格式返回 ``None``（形状不可断言）。"""
+    return _PACKED_CHANNELS.get((pixel_format or "").lower())
+
+
 def _seconds_to_ns(value: Decimal | None) -> int | None:
     """秒 → 纳秒，全程 ``Decimal``；``None`` 保持 ``None``（不补 0）。"""
     if value is None:
@@ -118,11 +141,21 @@ def project_frame_observation(
     timestamp_normalized_ns = _seconds_to_ns(frame.timestamp_normalized_seconds)
     # 双时间缺一不可：契约要求至少一个可解释的时间戳。归一化缺失不是错误
     # （尚未跑归一化阶段），但两者都缺就不能声称这是一帧"可定位"的观测。
-    timestamp_ns = timestamp_normalized_ns if timestamp_normalized_ns is not None else timestamp_raw_ns
+    timestamp_ns = (
+        timestamp_normalized_ns
+        if timestamp_normalized_ns is not None
+        else timestamp_raw_ns
+    )
 
-    channel_count = 3  # RGB/ BGR 均为三通道；灰度与深度由 pixel_format 区分
+    # 形状只在**能如实给出**时填写：平面 YUV 的紧凑布局不是 (H,W,3)，
+    # 未知格式同样留空并进 missing_fields，不用猜测值冒充解码事实。
+    channel_count = _packed_channel_count(frame.pixel_format)
     shape: tuple[int, ...] | None = None
-    if frame.width is not None and frame.height is not None:
+    if (
+        channel_count is not None
+        and frame.width is not None
+        and frame.height is not None
+    ):
         shape = (frame.height, frame.width, channel_count)
 
     if timestamp_ns is None:
@@ -190,7 +223,9 @@ class StreamObservationProjection:
     def to_payload(self) -> dict[str, object]:
         return {
             "observation_count": len(self.observations),
-            "skipped_frames": [{"stream_id": s, "frame_index": i} for s, i in self.skipped_frames],
+            "skipped_frames": [
+                {"stream_id": s, "frame_index": i} for s, i in self.skipped_frames
+            ],
         }
 
 

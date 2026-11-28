@@ -63,23 +63,54 @@ def test_materialized_frame_object_takes_precedence() -> None:
     assert observation.payload_ref == "processing/frames/asset-1/front/7.png"
 
 
-def test_shape_and_encoding_come_from_decoder_facts() -> None:
+def test_packed_rgb_format_yields_concrete_shape() -> None:
+    """打包 RGB 格式：解码数组形状就是 (H, W, 3)，可以如实给出。"""
     observation = project_frame_observation(
-        _frame(), episode_key="ep-1", observation_id="ep-1:front:7"
+        _frame(pixel_format="rgb24"), episode_key="ep-1", observation_id="ep-1:front:7"
     )
 
     assert observation.observation_type == OBSERVATION_TYPE_IMAGE
     assert observation.shape == (96, 96, 3)
-    assert observation.encoding == "yuv420p"
+    assert observation.encoding == "rgb24"
     assert observation.frame_index == 7
     assert observation.stream_id == "front"
     assert observation.dtype == "uint8"
 
 
+def test_planar_yuv_format_does_not_claim_compact_shape() -> None:
+    """平面 YUV（pusht 样本就是 AV1/yuv420p）：紧凑布局不是 (H,W,3)，
+    必须留空并进 missing_fields，不能写一个错形状。"""
+    observation = project_frame_observation(
+        _frame(pixel_format="yuv420p"),
+        episode_key="ep-1",
+        observation_id="ep-1:front:7",
+    )
+
+    assert observation.encoding == "yuv420p"
+    assert observation.shape is None
+    assert "shape" in observation.missing_fields
+
+
+@pytest.mark.parametrize(
+    ("pixel_format", "expected_channels"),
+    [("gray", 1), ("gray16le", 1), ("rgba", 4), ("bgr24", 3), ("RGB24", 3)],
+)
+def test_channel_count_derived_from_format(
+    pixel_format: str, expected_channels: int
+) -> None:
+    observation = project_frame_observation(
+        _frame(pixel_format=pixel_format),
+        episode_key="ep-1",
+        observation_id="ep-1:front:7",
+    )
+
+    assert observation.shape == (96, 96, expected_channels)
+
+
 def test_missing_dimensions_are_declared_not_faked() -> None:
     """宽高未知时 shape 为 None 且进入 missing_fields——不写成 (0,0,3)。"""
     observation = project_frame_observation(
-        _frame(width=None, height=None),
+        _frame(width=None, height=None, pixel_format="rgb24"),
         episode_key="ep-1",
         observation_id="ep-1:front:7",
     )
