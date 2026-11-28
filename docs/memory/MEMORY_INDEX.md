@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 48 张卡片**：DRAFT 0 / ACTIVE 48 / SUPERSEDED 0 / DEPRECATED 0
+**总计 49 张卡片**：DRAFT 0 / ACTIVE 49 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 48 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 49 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（35）
+## INC · 事故与缺陷复盘（36）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -71,6 +71,7 @@
 | [MEM-INC-033](incidents/MEM-INC-033-processing-run-input-refs-drift.md) | 处理器读 `run.input_asset_ids` 而 `ProcessingRun` 只有 `input_refs`——隐性契约断裂让阶段永远静默跳过 | ACTIVE | 1 | `contract-drift`, `integration-test`, `processing-pipeline`, `silent-skip`, `timestamp-normalize`, `video-chain` |
 | [MEM-INC-034](incidents/MEM-INC-034-ruff-format-check-in-ci.md) | CI 的 `ruff` 步骤含 `ruff format --check`——本地只跑 `ruff check` 会让 PR 在 44 秒内直接红 | ACTIVE | 1 | `ci`, `false-failure`, `formatting`, `preflight`, `ruff` |
 | [MEM-INC-035](incidents/MEM-INC-035-contract-version-bump-on-rebase.md) | 并行 PR 的契约版本号在变基时被主线覆盖——必须变基后在最新 main 上重新提升 | ACTIVE | **2** | `contracts`, `openapi`, `rebase`, `silent-loss`, `version-bump` |
+| [MEM-INC-036](incidents/MEM-INC-036-leftover-branch-unmerged-asset.md) | 遗留 worktree 里的资产「看起来已合并」——必须 diff 分支而不是靠文件名推断 | ACTIVE | 1 | `branch-audit`, `git`, `unmerged-asset`, `verification`, `worktree-cleanup` |
 
 ## CHG · 变更记录（4）
 
@@ -139,6 +140,7 @@
 - `batch-alter-table`：MEM-INC-020
 - `bigint`：MEM-INC-008
 - `boundary`：MEM-INC-011
+- `branch-audit`：MEM-INC-036
 - `budget`：MEM-INC-007
 - `bypass`：MEM-INC-011
 - `canonical`：MEM-INC-014
@@ -193,6 +195,7 @@
 - `formatting`：MEM-INC-034
 - `frame-level`：MEM-REQ-001
 - `gate`：MEM-SOP-001
+- `git`：MEM-INC-036
 - `golden`：MEM-INC-005
 - `golden-path`：MEM-INC-004, MEM-SOP-001
 - `greenlet`：MEM-INC-025
@@ -330,14 +333,17 @@
 - `type-coercion`：MEM-INC-021
 - `unique-constraint`：MEM-INC-023
 - `unique-index`：MEM-INC-001
+- `unmerged-asset`：MEM-INC-036
 - `url-guard`：MEM-INC-028
 - `v1.1`：MEM-INC-014
 - `v21`：MEM-CHG-002
+- `verification`：MEM-INC-036
 - `version-bump`：MEM-INC-015, MEM-INC-035, MEM-SOP-002
 - `version-conflict`：MEM-INC-011, MEM-INC-031
 - `video-chain`：MEM-INC-033
 - `webhook`：MEM-INC-023, MEM-INC-027, MEM-INC-029
 - `worker`：MEM-INC-001
 - `worktree`：MEM-INC-009, MEM-SOP-002
+- `worktree-cleanup`：MEM-INC-036
 - `write-amplification`：MEM-INC-023
 - `yaml`：MEM-INC-017
