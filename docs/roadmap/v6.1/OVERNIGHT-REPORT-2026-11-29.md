@@ -215,7 +215,7 @@ online_deploy_verify.py --skip-env \
 | 后端全量（合并 #181/#180 后复跑） | `coverage run -m pytest` **exit 0**，覆盖率 **92%**（门槛 85%） |
 | 前端全量 | 172 files / **1315 passed** / 19 skipped |
 | 记忆卡 | 46 张 ACTIVE（新增 MEM-INC-033） |
-| 契约 | 276 → **278 路径**（1.40.0 → **1.42.0**：+1 `ops/token-budget` 路径；`DataSourceImportCreate` +1 字段；parity 零新增差异） |
+| 契约 | 276 → **277 路径**（1.40.0 → **1.42.0**：+1 `ops/token-budget` 路径；#184 只加 `DataSourceImportCreate.license_acknowledged` 字段、**不加路径**；parity 零新增差异） |
 | 主干后端全量 | `coverage run -m pytest` **exit 0**，覆盖率 **92%**（113,505 行统计） |
 | 公网探针 | 17/17 passed |
 
