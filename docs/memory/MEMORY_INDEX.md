@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 46 张卡片**：DRAFT 0 / ACTIVE 46 / SUPERSEDED 0 / DEPRECATED 0
+**总计 48 张卡片**：DRAFT 0 / ACTIVE 48 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 46 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 48 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（33）
+## INC · 事故与缺陷复盘（35）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -69,6 +69,8 @@
 | [MEM-INC-031](incidents/MEM-INC-031-edge-agent-upload-version-drift.md) | Edge Agent 分片完成未刷新 UploadSession.version 必撞 409 且 403 预签名过期未重签 | ACTIVE | 1 | `403`, `409`, `edge-agent`, `fake-drift`, `if-match`, `optimistic-lock`, `presigned-url`, `version-conflict` |
 | [MEM-INC-032](incidents/MEM-INC-032-sys-modules-app-namespace-collision.md) | 同进程脚本测试加载 services/alert-receiver/app 后未还原 sys.modules["app"] 导致 backend/app 导入失败 | ACTIVE | 1 | `alert-receiver`, `app-package`, `namespace-collision`, `pytest`, `scripts-tests`, `sys-modules` |
 | [MEM-INC-033](incidents/MEM-INC-033-processing-run-input-refs-drift.md) | 处理器读 `run.input_asset_ids` 而 `ProcessingRun` 只有 `input_refs`——隐性契约断裂让阶段永远静默跳过 | ACTIVE | 1 | `contract-drift`, `integration-test`, `processing-pipeline`, `silent-skip`, `timestamp-normalize`, `video-chain` |
+| [MEM-INC-034](incidents/MEM-INC-034-ruff-format-check-in-ci.md) | CI 的 `ruff` 步骤含 `ruff format --check`——本地只跑 `ruff check` 会让 PR 在 44 秒内直接红 | ACTIVE | 1 | `ci`, `false-failure`, `formatting`, `preflight`, `ruff` |
+| [MEM-INC-035](incidents/MEM-INC-035-contract-version-bump-on-rebase.md) | 并行 PR 的契约版本号在变基时被主线覆盖——必须变基后在最新 main 上重新提升 | ACTIVE | **2** | `contracts`, `openapi`, `rebase`, `silent-loss`, `version-bump` |
 
 ## CHG · 变更记录（4）
 
@@ -100,6 +102,7 @@
 | [MEM-INC-020](incidents/MEM-INC-020-sqlite-batch-cross-table-trigger.md) | SQLite batch 重建撞跨表触发器：被引用表 batch 改名瞬间触发器报 no such table，处置=drop→改表→重装 | **2** | `backend/migrations/versions/0041_collection_asset_state_guards.py + backend/migrations/versions/0052_calibration_profile_supersedes_and_guards.py` |
 | [MEM-INC-021](incidents/MEM-INC-021-jsonb-readback-and-decimal-money.md) | JSONB 回读类型不宽容 + Decimal 金额纪律：JSON 字段读回是 ISO 字符串、金额全程 Decimal 量化 4 位小数对外输出字符串 | **2** | `backend/app/domain/annotation/prm_step.py` |
 | [MEM-INC-022](incidents/MEM-INC-022-sqlite-naive-datetime-readback.md) | SQLite 读库 datetime 是 naive，领域层要求 aware——在仓储边界补 UTC，不放宽领域校验 | **2** | `backend/app/infrastructure/repositories/annotation_backflow.py` |
+| [MEM-INC-035](incidents/MEM-INC-035-contract-version-bump-on-rebase.md) | 并行 PR 的契约版本号在变基时被主线覆盖——必须变基后在最新 main 上重新提升 | **2** | `packages/contracts/openapi.yaml`（`info.version` 与第二处 version 声明）` |
 
 ---
 
@@ -144,7 +147,7 @@
 - `check-constraint`：MEM-INC-003, MEM-INC-012, MEM-INC-013
 - `check-lock`：MEM-SOP-002, MEM-SOP-003
 - `chunked-read`：MEM-INC-010
-- `ci`：MEM-INC-005, MEM-INC-025, MEM-SOP-004
+- `ci`：MEM-INC-005, MEM-INC-025, MEM-INC-034, MEM-SOP-004
 - `ci-environment`：MEM-INC-030
 - `ci-gate`：MEM-INC-016
 - `claim-boundary`：MEM-REQ-001
@@ -155,6 +158,7 @@
 - `contract-drift`：MEM-INC-033
 - `contract-first`：MEM-INC-016
 - `contract-strategy`：MEM-SOP-003
+- `contracts`：MEM-INC-035
 - `count-shape`：MEM-CHG-004
 - `data-fabrication`：MEM-INC-010
 - `data-fix`：MEM-CHG-001
@@ -177,6 +181,7 @@
 - `env-state`：MEM-CHG-002
 - `export`：MEM-CHG-002
 - `fake-drift`：MEM-INC-031
+- `false-failure`：MEM-INC-034
 - `false-positive`：MEM-SOP-004
 - `feature-naming`：MEM-CHG-002
 - `filterwarnings`：MEM-INC-019
@@ -185,6 +190,7 @@
 - `flush-ordering`：MEM-INC-026
 - `foreign-key`：MEM-INC-026
 - `format`：MEM-DEC-001
+- `formatting`：MEM-INC-034
 - `frame-level`：MEM-REQ-001
 - `gate`：MEM-SOP-001
 - `golden`：MEM-INC-005
@@ -231,7 +237,7 @@
 - `nested-columns`：MEM-CHG-003
 - `nosemgrep`：MEM-SOP-004
 - `off-by-n`：MEM-INC-010
-- `openapi`：MEM-INC-015, MEM-INC-017
+- `openapi`：MEM-INC-015, MEM-INC-017, MEM-INC-035
 - `optimistic-lock`：MEM-INC-011, MEM-INC-031
 - `outbound`：MEM-INC-028
 - `outbox`：MEM-CHG-001, MEM-INC-001, MEM-INC-003, MEM-INC-027, MEM-OPS-002
@@ -252,6 +258,7 @@
 - `postgres`：MEM-INC-003, MEM-INC-009, MEM-INC-012, MEM-INC-013, MEM-OPS-001, MEM-OPS-002
 - `precision`：MEM-INC-008, MEM-INC-021
 - `preference`：MEM-DEC-002
+- `preflight`：MEM-INC-034
 - `presigned-url`：MEM-INC-031
 - `processing-pipeline`：MEM-INC-033
 - `processing-run`：MEM-INC-011, MEM-INC-012
@@ -260,6 +267,7 @@
 - `query-count`：MEM-INC-024
 - `raw_asset`：MEM-INC-001
 - `readiness`：MEM-OPS-002
+- `rebase`：MEM-INC-035
 - `recorded`：MEM-CHG-001
 - `recursion`：MEM-INC-007
 - `redocly`：MEM-INC-017
@@ -271,6 +279,7 @@
 - `retry`：MEM-INC-001
 - `rpo`：MEM-INC-002, MEM-OPS-001
 - `rto`：MEM-OPS-001
+- `ruff`：MEM-INC-034
 - `sample`：MEM-INC-004, MEM-SOP-001
 - `sast`：MEM-SOP-004
 - `savepoint`：MEM-INC-001
@@ -286,6 +295,7 @@
 - `sha256`：MEM-INC-004, MEM-SOP-001
 - `shape`：MEM-INC-010
 - `silent-failure`：MEM-INC-002
+- `silent-loss`：MEM-INC-035
 - `silent-skip`：MEM-INC-033
 - `single-point`：MEM-INC-015
 - `slice`：MEM-INC-010
@@ -323,7 +333,7 @@
 - `url-guard`：MEM-INC-028
 - `v1.1`：MEM-INC-014
 - `v21`：MEM-CHG-002
-- `version-bump`：MEM-INC-015, MEM-SOP-002
+- `version-bump`：MEM-INC-015, MEM-INC-035, MEM-SOP-002
 - `version-conflict`：MEM-INC-011, MEM-INC-031
 - `video-chain`：MEM-INC-033
 - `webhook`：MEM-INC-023, MEM-INC-027, MEM-INC-029
