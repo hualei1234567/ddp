@@ -9,8 +9,10 @@
 
 ## 门禁规则（唯一权威实现）
 
-1. **GATED 数据源必须显式确认**：``access_condition=GATED`` 或 ``is_gated=True``
-   时，导入命令必须带 ``license_acknowledged=True``，否则拒绝；
+1. **受限访问条件必须显式确认**：``access_condition`` 为 ``GATED``（需申请）、
+   ``PRIVATE``（私有）或 ``UNKNOWN``（未声明）时，或 ``is_gated=True`` 时，
+   导入命令必须带 ``license_acknowledged=True``，否则拒绝；
+   **只有 ``PUBLIC`` 免确认**——「不知道访问条件」不比「需要申请」更宽松；
 2. **非宽松许可必须显式确认**：许可属于"禁止商用 / 禁止衍生 / 仅研究"类
    （白名单外）时同样要求确认；
 3. **宽松许可免确认**：MIT / Apache-2.0 / BSD / CC0 / CC-BY（允许商用）等直接放行；
@@ -52,8 +54,14 @@ class LicenseGateReason(StrEnum):
     """需要确认的原因（写进审计与错误消息，便于解释"为什么要我确认"）。"""
 
     GATED_ACCESS = "GATED_ACCESS"
+    PRIVATE_ACCESS = "PRIVATE_ACCESS"
+    UNKNOWN_ACCESS = "UNKNOWN_ACCESS"
     RESTRICTED_LICENSE = "RESTRICTED_LICENSE"
     UNKNOWN_LICENSE = "UNKNOWN_LICENSE"
+
+
+#: 允许导入前无需确认的访问条件（只有 PUBLIC）。
+PUBLIC_ONLY_ACCESS: frozenset[str] = frozenset({"public"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +95,11 @@ def evaluate_license_gate(
 
     if is_gated or normalized_access == "gated":
         reasons.append(LicenseGateReason.GATED_ACCESS)
+    elif normalized_access == "private":
+        reasons.append(LicenseGateReason.PRIVATE_ACCESS)
+    elif normalized_access not in PUBLIC_ONLY_ACCESS:
+        # 空值或未知取值（含 "unknown"）：按未声明处理，不比 GATED 宽松。
+        reasons.append(LicenseGateReason.UNKNOWN_ACCESS)
 
     if not normalized_license:
         reasons.append(LicenseGateReason.UNKNOWN_LICENSE)
@@ -103,6 +116,10 @@ def evaluate_license_gate(
     parts: list[str] = []
     if LicenseGateReason.GATED_ACCESS in reasons:
         parts.append("该数据源需要申请访问权限（GATED）")
+    if LicenseGateReason.PRIVATE_ACCESS in reasons:
+        parts.append("该数据源访问条件为私有（PRIVATE）")
+    if LicenseGateReason.UNKNOWN_ACCESS in reasons:
+        parts.append("该数据源未声明访问条件（非 PUBLIC）")
     if LicenseGateReason.UNKNOWN_LICENSE in reasons:
         parts.append("数据源未声明许可")
     elif LicenseGateReason.RESTRICTED_LICENSE in reasons:
@@ -142,6 +159,7 @@ def enforce_license_gate(
 
 __all__ = [
     "PERMISSIVE_LICENSES",
+    "PUBLIC_ONLY_ACCESS",
     "LicenseGateDecision",
     "LicenseGateReason",
     "enforce_license_gate",

@@ -14,6 +14,7 @@ import pytest
 from app.domain.datasources.errors import DomainValidationError
 from app.domain.datasources.license_gate import (
     PERMISSIVE_LICENSES,
+    PUBLIC_ONLY_ACCESS,
     LicenseGateReason,
     enforce_license_gate,
     evaluate_license_gate,
@@ -124,3 +125,37 @@ def test_permissive_set_is_lowercase_and_covers_common_free_licenses() -> None:
         assert required in PERMISSIVE_LICENSES
     # 非商用许可绝不能在白名单里
     assert "cc-by-nc-4.0" not in PERMISSIVE_LICENSES
+
+
+@pytest.mark.parametrize("access_condition", ["PRIVATE", "private"])
+def test_private_access_requires_acknowledgement(access_condition: str) -> None:
+    """私有访问条件必须确认——不能因为"不是 GATED"就放行。"""
+    decision = evaluate_license_gate(
+        license_name="apache-2.0", access_condition=access_condition, is_gated=False
+    )
+
+    assert decision.requires_acknowledgement is True
+    assert decision.reasons == (LicenseGateReason.PRIVATE_ACCESS,)
+    assert "私有" in (decision.message or "")
+
+
+@pytest.mark.parametrize("access_condition", ["UNKNOWN", "", None, "weird-value"])
+def test_unknown_or_missing_access_condition_requires_acknowledgement(
+    access_condition: str | None,
+) -> None:
+    """访问条件缺失/未知不比 GATED 宽松：一律要求确认（只有 PUBLIC 免确认）。"""
+    decision = evaluate_license_gate(
+        license_name="apache-2.0", access_condition=access_condition, is_gated=False
+    )
+
+    assert decision.requires_acknowledgement is True
+    assert decision.reasons == (LicenseGateReason.UNKNOWN_ACCESS,)
+
+
+def test_only_public_access_is_exempt() -> None:
+    assert PUBLIC_ONLY_ACCESS == frozenset({"public"})
+    for condition in ("PUBLIC", "public"):
+        decision = evaluate_license_gate(
+            license_name="mit", access_condition=condition, is_gated=False
+        )
+        assert decision.requires_acknowledgement is False
