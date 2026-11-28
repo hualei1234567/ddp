@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DDP API
-  version: 1.41.0
+  version: 1.42.0
   description: |
     DDP（Embodied AI Data Platform）HTTP API 契约。
 
@@ -419,7 +419,7 @@ info:
     name: Proprietary
 x-ddp-contract:
   kind: implemented-snapshot
-  version: 1.41.0
+  version: 1.42.0
   stages:
     device:
       version: ddp.device/1.0.0
