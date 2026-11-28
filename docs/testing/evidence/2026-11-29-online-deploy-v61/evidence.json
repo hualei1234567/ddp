@@ -1,0 +1,39 @@
+{
+  "task": "V6.1 通宵建设部署后公网验收",
+  "generated_at": "2026-11-29T03:37:00+08:00",
+  "main_commit": "98fb0552",
+  "deployed_scope": ["dataplatform-api", "dataplatform-processing-worker"],
+  "endpoints": {
+    "web": "https://ddp-web.pages.dev",
+    "api": "https://mitsubishi-walk-already-momentum.trycloudflare.com"
+  },
+  "verify": {
+    "online_deploy_verify": "17/17 passed, 0 failed",
+    "runtime_openapi_paths": 277,
+    "contract_version": "1.42.0",
+    "token_budget_route_present": true,
+    "token_budget_query_params": [
+      "monthly_tokens", "total_tokens", "monthly_cost_usd", "total_cost_usd", "warning_ratio"
+    ],
+    "license_acknowledged_field_present": true,
+    "worker_started_clean": true
+  },
+  "real_call": {
+    "endpoint": "GET /api/v1/projects/{project_id}/ops/token-budget?total_tokens=1000&warning_ratio=0.8",
+    "auth": "真实 HS256 JWT（owner 权限）",
+    "result": {
+      "status": "OK",
+      "total_tokens": {"verdict": "OK", "usage": "0", "limit": "1000", "ratio": "0.0000"},
+      "other_dimensions": "UNLIMITED（未设预算，非 OK）"
+    }
+  },
+  "rollback": {
+    "backup_images": ["dataplatform-api:pre-v61", "dataplatform-processing-worker:pre-v61"]
+  },
+  "not_claimed": [
+    "真实硬件采集（BLOCKED）",
+    "GPU 推理（BLOCKED）",
+    "www.ddp.online 自定义域（等 NS 切换）",
+    "Quick Tunnel 域名每次重启变化"
+  ]
+}
