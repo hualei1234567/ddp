@@ -233,3 +233,26 @@ def test_round_trip_through_dict() -> None:
 def test_invalid_locator_fails_explicitly(overrides: dict, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         _frame(**overrides)
+
+
+def test_contract_violation_is_not_swallowed_as_skipped_frame() -> None:
+    """契约违约（CanonicalSchemaError 继承 ValueError）绝不能被当成"缺时间戳"跳过。
+
+    用非法 observation_id（空串）触发契约违约：批量投影必须**抛错**，
+    而不是悄悄把它计入 skipped_frames。这是"不静默失败"红线的守卫。
+    """
+    from ddp_data.canonical import CanonicalSchemaError
+
+    # observation_id 为空串违反契约必填约束 → 必须抛 CanonicalSchemaError
+    with pytest.raises(CanonicalSchemaError):
+        project_frame_observation(
+            _frame(frame_index=0), episode_key="ep-1", observation_id=""
+        )
+
+
+def test_frame_not_projectable_error_is_distinct_from_canonical_error() -> None:
+    """专用异常与 CanonicalSchemaError 必须是不同分支，批量投影只捕获前者。"""
+    from ddp_data.canonical import CanonicalSchemaError, FrameNotProjectableError
+
+    assert issubclass(FrameNotProjectableError, ValueError)
+    assert not issubclass(FrameNotProjectableError, CanonicalSchemaError)

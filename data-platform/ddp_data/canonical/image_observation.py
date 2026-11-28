@@ -73,6 +73,15 @@ _PACKED_CHANNELS: dict[str, int] = {
 _NS_PER_SECOND = 1_000_000_000
 
 
+class FrameNotProjectableError(ValueError):
+    """该帧无法表达为 Canonical Observation（当前唯一原因：缺少任何时间戳）。
+
+    **必须与 ``CanonicalSchemaError`` 区分**：后者继承 ``ValueError``，代表
+    契约违约（字段类型非法、跨字段约束失败）——那是**代码缺陷**，绝不能
+    被当成"这一帧没时间戳"而静默跳过。批量投影只捕获本异常。
+    """
+
+
 @dataclass(frozen=True, slots=True)
 class FrameLocator:
     """一帧的解码事实（与 ``video_frames`` 行同形，但不依赖 ORM）。
@@ -162,7 +171,7 @@ def project_frame_observation(
         # Canonical v1 契约硬性要求「至少一个可解释时间戳」。没有时间的帧
         # **无法**表达为 Observation——它们在 video_frames 里照常留痕，
         # 但不是 Canonical 观测。这里显式拒绝，不构造一个无时间的伪造观测。
-        raise ValueError(
+        raise FrameNotProjectableError(
             f"帧 {frame.stream_id}/{frame.frame_index} 缺少任何可用时间戳，"
             "无法投影为 Canonical Observation（帧本身仍保留在 video_frames）"
         )
@@ -252,7 +261,7 @@ def project_stream_observations(
                     sensor_id=sensor_id,
                 )
             )
-        except ValueError:
+        except FrameNotProjectableError:
             skipped.append((frame.stream_id, frame.frame_index))
     return StreamObservationProjection(
         observations=tuple(observations),
@@ -265,6 +274,7 @@ __all__ = [
     "FRAME_LOCATOR_SEPARATOR",
     "OBSERVATION_TYPE_IMAGE",
     "FrameLocator",
+    "FrameNotProjectableError",
     "StreamObservationProjection",
     "project_frame_observation",
     "project_stream_observations",
