@@ -18,11 +18,13 @@ from app.domain.devices import (
 )
 from app.infrastructure.db.models.devices import CalibrationProfile, CalibrationTargetRef
 from app.infrastructure.db.models.devices import CalibrationRecord as CalibrationRecordModel
-from app.infrastructure.db.models.identity import Project, User
+from app.infrastructure.db.models.identity import Project
 from sqlalchemy import create_engine, insert, inspect, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
+
+from tests.migrations.user_fixtures import insert_user
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TRIGGERS = {
@@ -71,7 +73,7 @@ def _seed_project(
             name="项目",
         )
     )
-    session.add(User(id=user_id, display_name="用户"))
+    insert_user(session, user_id=user_id, display_name="用户")
     session.flush()
     profile = CalibrationProfile(
         id=uuid4(),
@@ -196,7 +198,7 @@ def test_migration_fails_loudly_on_orphan_records(tmp_path: Path) -> None:
     try:
         with factory() as session:
             profile = _seed_project(session, project_id=project_id, user_id=performer)
-            session.add(User(id=validator, display_name="校验人"))
+            insert_user(session, user_id=validator, display_name="校验人")
             session.flush()
             session.add(
                 _validated_record(
@@ -256,7 +258,7 @@ def test_migration_rejects_unknown_and_cross_project_targets(tmp_path: Path) -> 
         with factory() as session:
             profile = _seed_project(session, project_id=project_a, user_id=user_a)
             session.add(Project(id=project_b, code="project-b", name="项目 B"))
-            session.add(User(id=user_b, display_name="用户 B"))
+            insert_user(session, user_id=user_b, display_name="用户 B")
             session.flush()
             _add_ref(
                 session,
@@ -329,7 +331,7 @@ def test_migration_blocks_validated_direct_writes(tmp_path: Path) -> None:
     try:
         with factory() as session:
             profile = _seed_project(session, project_id=project_id, user_id=performer)
-            session.add(User(id=validator, display_name="校验人"))
+            insert_user(session, user_id=validator, display_name="校验人")
             session.flush()
             _add_ref(
                 session,

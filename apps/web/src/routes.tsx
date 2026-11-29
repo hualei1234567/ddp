@@ -23,6 +23,7 @@ import AnnotationTaskListPage from "./pages/annotation/AnnotationTaskListPage";
 import AnnotationWorkbenchPage from "./pages/annotation/AnnotationWorkbenchPage";
 import AnnotationWorkloadPage from "./pages/annotation/AnnotationWorkloadPage";
 import AnalyticsPage from "./pages/analytics/AnalyticsPage";
+import UsersPage from "./pages/admin/UsersPage";
 import AuditLogListPage from "./pages/audit/AuditLogListPage";
 import CaptureSessionDetailPage from "./pages/collection/CaptureSessionDetailPage";
 import CaptureSessionListPage from "./pages/collection/CaptureSessionListPage";
@@ -151,6 +152,7 @@ export default function AppRoutes() {
         <Route index element={<Workbench />} />
         <Route path="projects" element={<ProjectListPage />} />
         <Route path="people" element={<PeoplePage />} />
+        <Route path="users" element={<UsersPage />} />
         <Route path="devices" element={<DeviceListPage />} />
         <Route path="devices/:deviceId" element={<DeviceDetailPage />} />
         <Route path="robots" element={<RobotListPage />} />

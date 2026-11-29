@@ -3,6 +3,16 @@ ErrorCode:
   description: 稳定错误码；客户端按 code 分支，未知错误不得默认成功。
   enum:
     - not_authenticated
+    - invalid_credentials
+    - account_disabled
+    - account_locked
+    - email_invalid
+    - email_taken
+    - password_weak
+    - password_unchanged
+    - display_name_invalid
+    - refresh_token_invalid
+    - refresh_token_reused
     - forbidden
     - not_found
     - resource_not_found

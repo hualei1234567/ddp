@@ -123,9 +123,20 @@ CurrentUser:
   type: object
   additionalProperties: false
   required: [user_id, display_name, platform_role]
+  description: |
+    已认证主体自述。`platform_role` 取自令牌声明（与授权判定同源）；
+    `email` / `status` / `version` / `last_login_at` 来自账号目录（迁移 0089），
+    历史外部签发账号可能没有邮箱（`null`）。
   properties:
     user_id: { type: string, format: uuid }
     display_name:
       type: string
       description: 用户目录中的显示名；目录无此人时端点返回 404，不伪造。
     platform_role: { $ref: "../openapi.yaml#/components/schemas/PlatformRole" }
+    email: { type: [string, "null"], format: email, maxLength: 254 }
+    status: { $ref: "../openapi.yaml#/components/schemas/AccountStatus" }
+    version:
+      type: integer
+      minimum: 1
+      description: 管理员修改账号时的乐观锁版本（`If-Match`）。
+    last_login_at: { type: [string, "null"], format: date-time }

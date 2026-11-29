@@ -157,6 +157,14 @@ class Settings(BaseSettings):
     # 生产环境禁止使用请求头身份；未接入真实认证时启动自检会拒绝启动。
     local_header_auth: bool = False
 
+    # ---- 账号自助注册与首次初始化（V61-AUTH） ---------------------------
+    # 默认**关闭**：默认部署不允许陌生人自助注册，账号由管理员创建。
+    # 首次部署时系统没有任何密码账号，此时注册入口自动开放一次，用于创建
+    # 引导管理员；若同时配置了 ``auth_bootstrap_token``，则首次注册必须携带
+    # 该令牌，避免"谁先访问谁当管理员"。
+    auth_allow_registration: bool = False
+    auth_bootstrap_token: str = ""  # noqa: S105 - 空表示不启用引导令牌校验
+
     database_url: str = "postgresql+psycopg://ddp:ddp@localhost:5432/ddp"
     database_pool_size: int = Field(default=10, ge=1)
     database_max_overflow: int = Field(default=20, ge=0)
@@ -397,7 +405,10 @@ class Settings(BaseSettings):
     jwt_secret: str = "replace-me-in-production"  # noqa: S105 - 占位符，生产必须覆盖
     jwt_issuer: str = "ddp"
     jwt_audience: str = "ddp-api"
-    jwt_expire_minutes: int = 720
+    # 访问令牌 60 分钟：管理员改角色/停用账号后，旧令牌最长 1 小时即失效；
+    # 体验不受影响——前端用 30 天刷新令牌自动续期（/api/v1/auth/refresh）。
+    # 历史值 720 分钟会让权限变更滞后 12 小时，不适合真实权限管理。
+    jwt_expire_minutes: int = 60
     jwt_leeway_seconds: int = Field(default=30, ge=0, le=300)
 
     # 安全响应头。CSP 仅作用于 API/健康检查；FastAPI 文档页面依赖 CDN，
@@ -438,7 +449,10 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_backend: Literal["memory", "redis"] = "memory"
     rate_limit_auth_path_prefixes: list[str] = Field(default_factory=lambda: ["/api/v1/auth"])
-    rate_limit_auth_requests: int = Field(default=20, ge=1)
+    # 认证桶按来源 IP 计数。公网经隧道时所有用户共享同一个来源 IP（隧道容器），
+    # 20/min 会让团队同时登录或被踢回登录页时的续期请求撞上限；60/min 既覆盖
+    # 正常登录/续期，又足以拦住密码爆破（账号级锁定另有 5 次/15 分钟兜底）。
+    rate_limit_auth_requests: int = Field(default=60, ge=1)
     rate_limit_auth_window_seconds: int = Field(default=60, ge=1)
     rate_limit_write_requests: int = Field(default=120, ge=1)
     rate_limit_write_window_seconds: int = Field(default=60, ge=1)

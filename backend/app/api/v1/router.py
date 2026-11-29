@@ -17,6 +17,7 @@ from app.api.v1 import (
     annotation_skill_routes,
     asset_catalog_routes,
     audit_log_routes,
+    auth_routes,
     calibration_profiles,
     calibrations,
     capture_session_routes,
@@ -57,11 +58,14 @@ from app.api.v1 import (
     training_delivery_routes,
     training_request_routes,
     uploads,
+    user_admin_routes,
     webhook_routes,
 )
 
 api_router = APIRouter()
 api_router.include_router(platform.router)
+api_router.include_router(auth_routes.router)
+api_router.include_router(user_admin_routes.router)
 # 依赖健康检查（V52-036）：探活数据库，任一依赖异常返回 200 degraded 而非 500。
 api_router.include_router(health_dependencies_routes.router)
 # 项目管理是平台级入口：``/projects`` 与 ``/projects/{project_id}`` 和

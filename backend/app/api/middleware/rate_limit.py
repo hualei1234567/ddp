@@ -35,6 +35,9 @@ from app.infrastructure.rate_limit import RateLimitDecision, RateLimiter
 logger = logging.getLogger("ddp.rate_limit")
 
 _WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+# 登录页的注册开关探针（匿名、只读、无凭据）。
+_AUTH_CONFIG_PATH = "/api/v1/auth/config"
 _WRITE_PATH_PREFIX = "/api/v1"
 
 
@@ -132,6 +135,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     def _policy_for(self, request: Request) -> _Policy | None:
         path = request.url.path
+        # 唯一豁免：登录页每次加载都会打的只读配置探针。公网经隧道时所有用户
+        # 共享同一来源 IP，把它计入 20/min 的严格桶会让正常登录被 429。
+        # 其余认证路径（含读方法）仍按 IP 计数——不存在"GET 就安全"的假设。
+        if path == _AUTH_CONFIG_PATH and request.method in _READ_METHODS:
+            return None
         if any(
             _path_matches_prefix(path, prefix)
             for prefix in self._settings.rate_limit_auth_path_prefixes

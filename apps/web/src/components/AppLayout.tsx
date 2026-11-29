@@ -20,10 +20,9 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { findNavItem, PLATFORM_STAGE_LABEL } from "../app/navigation";
 import { designTokens } from "../app/theme";
+import { useAuth } from "../auth/authContext";
 import { useProjectId } from "../hooks/useProjectId";
-import { readAccessToken } from "../services/authToken";
 import { formatIdentifier } from "../services/format";
-import { identityApi, type CurrentUser } from "../services/identity";
 import { storeProjectId } from "../services/project";
 import AuthSessionDrawer from "./AuthSessionDrawer";
 import SidebarNavigation from "./SidebarNavigation";
@@ -47,23 +46,11 @@ export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [tokenOpen, setTokenOpen] = useState(false);
-  const [hasToken, setHasToken] = useState(() => readAccessToken() !== null);
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  // 登录状态由 AuthProvider 统一持有：布局不再自行请求 /me 或判断令牌。
+  const { user: currentUser, logout, reload } = useAuth();
+  const hasToken = currentUser !== null;
   const [messageApi, contextHolder] = message.useMessage();
   const projectId = useProjectId();
-
-  useEffect(() => {
-    if (!hasToken) {
-      setCurrentUser(null);
-      return;
-    }
-    const controller = new AbortController();
-    identityApi
-      .getCurrentUser({ signal: controller.signal })
-      .then((user) => setCurrentUser(user))
-      .catch(() => setCurrentUser(null));
-    return () => controller.abort();
-  }, [hasToken]);
 
   const match = findNavItem(location.pathname);
   const pageTitle =
@@ -201,12 +188,13 @@ export default function AppLayout() {
         currentProjectId={projectId}
         currentUser={currentUser}
         onClose={() => setTokenOpen(false)}
-        onSessionChange={(user, nextHasToken) => {
-          setCurrentUser(user);
-          setHasToken(nextHasToken);
+        onLogout={logout}
+        onSessionChange={(user) => {
           if (user) {
+            void reload();
             messageApi.success(`欢迎，${user.display_name}`);
           } else {
+            void logout();
             messageApi.info("已退出登录并清除会话令牌");
           }
         }}

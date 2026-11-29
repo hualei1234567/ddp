@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DDP API
-  version: 1.42.0
+  version: 1.43.0
   description: |
     DDP（Embodied AI Data Platform）HTTP API 契约。
 
@@ -419,7 +419,7 @@ info:
     name: Proprietary
 x-ddp-contract:
   kind: implemented-snapshot
-  version: 1.42.0
+  version: 1.43.0
   stages:
     device:
       version: ddp.device/1.0.0
@@ -604,6 +604,25 @@ tags:
   - name: edge-agents
     description: 端侧采集 Agent 配对、心跳、纯拉取任务派发与 Lease 互斥（V31-011 / ADR-0047）
 paths:
+  # --- 账号认证与用户管理（V61-AUTH，迁移 0089）---
+  /api/v1/auth/config:
+    $ref: "./fragments/paths.auth.yaml#/authConfig"
+  /api/v1/auth/register:
+    $ref: "./fragments/paths.auth.yaml#/authRegister"
+  /api/v1/auth/login:
+    $ref: "./fragments/paths.auth.yaml#/authLogin"
+  /api/v1/auth/refresh:
+    $ref: "./fragments/paths.auth.yaml#/authRefresh"
+  /api/v1/auth/logout:
+    $ref: "./fragments/paths.auth.yaml#/authLogout"
+  /api/v1/auth/password:
+    $ref: "./fragments/paths.auth.yaml#/authChangePassword"
+  /api/v1/users:
+    $ref: "./fragments/paths.auth.yaml#/users"
+  /api/v1/users/{user_id}:
+    $ref: "./fragments/paths.auth.yaml#/userDetail"
+  /api/v1/users/{user_id}/password-reset:
+    $ref: "./fragments/paths.auth.yaml#/userPasswordReset"
   /health:
     $ref: "./fragments/paths.stage1.yaml#/health"
   /api/v1/platform/meta:
@@ -1789,6 +1808,19 @@ components:
     QuotaSet: {$ref: "./fragments/schemas.governance.yaml#/QuotaSet"}
     UsageEntry: {$ref: "./fragments/schemas.governance.yaml#/UsageEntry"}
     UsageReport: {$ref: "./fragments/schemas.governance.yaml#/UsageReport"}
+    AccountStatus: {$ref: "./fragments/schemas.auth.yaml#/AccountStatus"}
+    UserAccount: {$ref: "./fragments/schemas.auth.yaml#/UserAccount"}
+    UserAccountPage: {$ref: "./fragments/schemas.auth.yaml#/UserAccountPage"}
+    AuthSession: {$ref: "./fragments/schemas.auth.yaml#/AuthSession"}
+    AuthConfig: {$ref: "./fragments/schemas.auth.yaml#/AuthConfig"}
+    RegisterRequest: {$ref: "./fragments/schemas.auth.yaml#/RegisterRequest"}
+    LoginRequest: {$ref: "./fragments/schemas.auth.yaml#/LoginRequest"}
+    RefreshRequest: {$ref: "./fragments/schemas.auth.yaml#/RefreshRequest"}
+    LogoutRequest: {$ref: "./fragments/schemas.auth.yaml#/LogoutRequest"}
+    ChangePasswordRequest: {$ref: "./fragments/schemas.auth.yaml#/ChangePasswordRequest"}
+    UserCreateRequest: {$ref: "./fragments/schemas.auth.yaml#/UserCreateRequest"}
+    UserPatchRequest: {$ref: "./fragments/schemas.auth.yaml#/UserPatchRequest"}
+    PasswordResetRequest: {$ref: "./fragments/schemas.auth.yaml#/PasswordResetRequest"}
     AuditResult: {$ref: "./fragments/schemas.audit.yaml#/AuditResult"}
     AuditLog: {$ref: "./fragments/schemas.audit.yaml#/AuditLog"}
     AuditLogPage: {$ref: "./fragments/schemas.audit.yaml#/AuditLogPage"}

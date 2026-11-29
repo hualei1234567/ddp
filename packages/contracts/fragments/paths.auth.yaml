@@ -1,0 +1,257 @@
+# 账号认证（/api/v1/auth）与平台管理员用户管理（/api/v1/users）。
+# 对应 backend/app/api/v1/auth_routes.py 与 user_admin_routes.py。
+#
+# 安全语义（实现与测试一一对应）：
+# - 登录失败不区分「邮箱不存在」与「密码错误」，统一 `invalid_credentials`；
+# - 连续 5 次失败锁定 15 分钟，返回 423 `account_locked`；
+# - 刷新令牌每次轮换，旧令牌复用返回 401 `refresh_token_reused` 并吊销整族；
+# - 停用账号返回 403 `account_disabled`，其刷新令牌同步失效；
+# - 认证桶限流只作用于写方法（登录/注册/刷新/登出），GET 配置不计数。
+
+authConfig:
+  get:
+    operationId: getAuthConfig
+    tags: [auth]
+    summary: 登录页所需的注册开关
+    description: |
+      匿名可访问。`bootstrap_required` 为真表示系统还没有任何密码账号，
+      此时注册入口自动开放一次用于创建引导管理员；若部署配置了引导令牌，
+      `bootstrap_token_required` 为真，首次注册必须携带该令牌。
+    security: []
+    responses:
+      "200":
+        description: 注册配置
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/AuthConfig" }
+
+authRegister:
+  post:
+    operationId: registerAccount
+    tags: [auth]
+    summary: 注册账号
+    description: |
+      仅在 `registration_open` 为真时可用，否则 403。
+
+      **首次初始化**：系统里还没有密码账号时，第一个注册者成为平台管理员
+      （`admin`），其余注册者为 `member`。这一行为用于新部署的引导，
+      不是通用的自助注册——生产默认关闭，账号由管理员创建。
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../openapi.yaml#/components/schemas/RegisterRequest" }
+    responses:
+      "201":
+        description: 注册成功并直接建立会话
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/AuthSession" }
+      "403": { $ref: "../openapi.yaml#/components/responses/Forbidden" }
+      "409": { $ref: "../openapi.yaml#/components/responses/Conflict" }
+      "422": { $ref: "../openapi.yaml#/components/responses/UnprocessableEntity" }
+      "429": { $ref: "../openapi.yaml#/components/responses/TooManyRequests" }
+
+authLogin:
+  post:
+    operationId: login
+    tags: [auth]
+    summary: 密码登录
+    description: |
+      失败统一 401 `invalid_credentials`（不区分邮箱不存在与密码错误）。
+      账号被停用返回 403 `account_disabled`；连续失败触发锁定返回 423
+      `account_locked`。成功返回访问令牌与刷新令牌。
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../openapi.yaml#/components/schemas/LoginRequest" }
+    responses:
+      "200":
+        description: 登录成功
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/AuthSession" }
+      "401": { $ref: "../openapi.yaml#/components/responses/Unauthorized" }
+      "403": { $ref: "../openapi.yaml#/components/responses/Forbidden" }
+      "423": { $ref: "../openapi.yaml#/components/responses/Locked" }
+      "429": { $ref: "../openapi.yaml#/components/responses/TooManyRequests" }
+
+authRefresh:
+  post:
+    operationId: refreshSession
+    tags: [auth]
+    summary: 刷新访问令牌
+    description: |
+      传入刷新令牌，返回**新的**访问令牌与**新的**刷新令牌（轮换）。
+      旧刷新令牌立即失效；再次使用旧令牌返回 401 `refresh_token_reused`
+      并吊销该令牌族下的全部令牌（按疑似窃取处理）。
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../openapi.yaml#/components/schemas/RefreshRequest" }
+    responses:
+      "200":
+        description: 刷新成功
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/AuthSession" }
+      "401": { $ref: "../openapi.yaml#/components/responses/Unauthorized" }
+      "403": { $ref: "../openapi.yaml#/components/responses/Forbidden" }
+      "429": { $ref: "../openapi.yaml#/components/responses/TooManyRequests" }
+
+authLogout:
+  post:
+    operationId: logout
+    tags: [auth]
+    summary: 登出并吊销令牌族
+    description: 幂等：令牌不存在或已失效同样返回 204，不泄露令牌有效性。
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../openapi.yaml#/components/schemas/LogoutRequest" }
+    responses:
+      "204":
+        description: 已登出
+      "429": { $ref: "../openapi.yaml#/components/responses/TooManyRequests" }
+
+authChangePassword:
+  post:
+    operationId: changePassword
+    tags: [auth]
+    summary: 修改自己的密码
+    description: |
+      需要当前密码。成功后吊销该用户**全部**刷新令牌，其他设备立即失效。
+      新密码与旧密码相同返回 422 `password_unchanged`。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../openapi.yaml#/components/schemas/ChangePasswordRequest" }
+    responses:
+      "204":
+        description: 已修改
+      "401": { $ref: "../openapi.yaml#/components/responses/Unauthorized" }
+      "422": { $ref: "../openapi.yaml#/components/responses/UnprocessableEntity" }
+      "429": { $ref: "../openapi.yaml#/components/responses/TooManyRequests" }
+
+users:
+  get:
+    operationId: listUsers
+    tags: [users]
+    summary: 账号目录（仅平台管理员）
+    parameters:
+      - name: status
+        in: query
+        required: false
+        schema: { $ref: "../openapi.yaml#/components/schemas/AccountStatus" }
+      - $ref: "../openapi.yaml#/components/parameters/Cursor"
+      - $ref: "../openapi.yaml#/components/parameters/Stage4Limit"
+    responses:
+      "200":
+        description: 账号分页（按 user_id 升序键集）
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/UserAccountPage" }
+      "401": { $ref: "../openapi.yaml#/components/responses/Unauthorized" }
+      "403": { $ref: "../openapi.yaml#/components/responses/Forbidden" }
+      "422": { $ref: "../openapi.yaml#/components/responses/UnprocessableEntity" }
+      "429": { $ref: "../openapi.yaml#/components/responses/TooManyRequests" }
+  post:
+    operationId: createUser
+    tags: [users]
+    summary: 创建账号（仅平台管理员）
+    description: 邮箱重复返回 409 `email_taken`；密码强度不足返回 422。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../openapi.yaml#/components/schemas/UserCreateRequest" }
+    responses:
+      "201":
+        description: 已创建
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/UserAccount" }
+      "401": { $ref: "../openapi.yaml#/components/responses/Unauthorized" }
+      "403": { $ref: "../openapi.yaml#/components/responses/Forbidden" }
+      "409": { $ref: "../openapi.yaml#/components/responses/Conflict" }
+      "422": { $ref: "../openapi.yaml#/components/responses/UnprocessableEntity" }
+      "429": { $ref: "../openapi.yaml#/components/responses/TooManyRequests" }
+
+userDetail:
+  parameters:
+    - name: user_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    operationId: getUser
+    tags: [users]
+    summary: 账号详情（仅平台管理员）
+    responses:
+      "200":
+        description: 账号
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/UserAccount" }
+      "401": { $ref: "../openapi.yaml#/components/responses/Unauthorized" }
+      "403": { $ref: "../openapi.yaml#/components/responses/Forbidden" }
+      "404": { $ref: "../openapi.yaml#/components/responses/NotFound" }
+  patch:
+    operationId: patchUser
+    tags: [users]
+    summary: 修改账号角色/状态/显示名（仅平台管理员）
+    description: |
+      必须带 `If-Match: "<version>"`：缺失 428，版本不匹配 409。
+      管理员不能停用或降权自己（409）；系统必须保留至少一个启用中的管理员（409）。
+      停用或降权会吊销该账号的全部刷新令牌。
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/IfMatch"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../openapi.yaml#/components/schemas/UserPatchRequest" }
+    responses:
+      "200":
+        description: 更新后的账号
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/UserAccount" }
+      "401": { $ref: "../openapi.yaml#/components/responses/Unauthorized" }
+      "403": { $ref: "../openapi.yaml#/components/responses/Forbidden" }
+      "404": { $ref: "../openapi.yaml#/components/responses/NotFound" }
+      "409": { $ref: "../openapi.yaml#/components/responses/Conflict" }
+      "422": { $ref: "../openapi.yaml#/components/responses/UnprocessableEntity" }
+      "428": { $ref: "../openapi.yaml#/components/responses/PreconditionRequired" }
+
+userPasswordReset:
+  parameters:
+    - name: user_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  post:
+    operationId: resetUserPassword
+    tags: [users]
+    summary: 重置账号密码（仅平台管理员）
+    description: 重置后吊销该账号全部刷新令牌，用户需用新密码重新登录。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../openapi.yaml#/components/schemas/PasswordResetRequest" }
+    responses:
+      "204":
+        description: 已重置
+      "401": { $ref: "../openapi.yaml#/components/responses/Unauthorized" }
+      "403": { $ref: "../openapi.yaml#/components/responses/Forbidden" }
+      "404": { $ref: "../openapi.yaml#/components/responses/NotFound" }
+      "422": { $ref: "../openapi.yaml#/components/responses/UnprocessableEntity" }

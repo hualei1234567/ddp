@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 49 张卡片**：DRAFT 0 / ACTIVE 49 / SUPERSEDED 0 / DEPRECATED 0
+**总计 51 张卡片**：DRAFT 0 / ACTIVE 51 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 49 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 51 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（36）
+## INC · 事故与缺陷复盘（38）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -72,6 +72,8 @@
 | [MEM-INC-034](incidents/MEM-INC-034-ruff-format-check-in-ci.md) | CI 的 `ruff` 步骤含 `ruff format --check`——本地只跑 `ruff check` 会让 PR 在 44 秒内直接红 | ACTIVE | 1 | `ci`, `false-failure`, `formatting`, `preflight`, `ruff` |
 | [MEM-INC-035](incidents/MEM-INC-035-contract-version-bump-on-rebase.md) | 并行 PR 的契约版本号在变基时被主线覆盖——必须变基后在最新 main 上重新提升 | ACTIVE | **2** | `contracts`, `openapi`, `rebase`, `silent-loss`, `version-bump` |
 | [MEM-INC-036](incidents/MEM-INC-036-leftover-branch-unmerged-asset.md) | 遗留 worktree 里的资产「看起来已合并」——必须 diff 分支而不是靠文件名推断 | ACTIVE | 1 | `branch-audit`, `git`, `unmerged-asset`, `verification`, `worktree-cleanup` |
+| [MEM-INC-037](incidents/MEM-INC-037-orm-insert-breaks-old-revision-tests.md) | ORM 新增可空列会打爆旧版本迁移测试 | ACTIVE | 1 | `ORM`, `alembic`, `sqlalchemy`, `迁移测试` |
+| [MEM-INC-038](incidents/MEM-INC-038-revoke-then-raise-needs-commit.md) | "先吊销再抛错"必须显式 commit，否则回滚等于没做 | ACTIVE | 1 | `事务`, `刷新令牌`, `安全`, `认证` |
 
 ## CHG · 变更记录（4）
 
@@ -120,11 +122,12 @@
 - `2^53`：MEM-INC-008
 - `403`：MEM-INC-031
 - `409`：MEM-INC-023, MEM-INC-031
+- `ORM`：MEM-INC-037
 - `act-policy`：MEM-CHG-003
 - `adapter`：MEM-DEC-001
 - `adr`：MEM-DEC-001
 - `aggregate-stats`：MEM-CHG-004
-- `alembic`：MEM-INC-013, MEM-INC-018, MEM-INC-019, MEM-INC-020
+- `alembic`：MEM-INC-013, MEM-INC-018, MEM-INC-019, MEM-INC-020, MEM-INC-037
 - `alert-receiver`：MEM-INC-032
 - `api-contract`：MEM-INC-015, MEM-INC-016, MEM-INC-017
 - `app-package`：MEM-INC-032
@@ -306,7 +309,7 @@
 - `spool`：MEM-OPS-001
 - `sql`：MEM-INC-002
 - `sql-injection`：MEM-SOP-004
-- `sqlalchemy`：MEM-INC-013, MEM-INC-019, MEM-INC-026
+- `sqlalchemy`：MEM-INC-013, MEM-INC-019, MEM-INC-026, MEM-INC-037
 - `sqlalchemy-events`：MEM-INC-024
 - `sqlite`：MEM-INC-013, MEM-INC-018, MEM-INC-020, MEM-INC-022, MEM-INC-029
 - `ssrf`：MEM-INC-028, MEM-SOP-004
@@ -347,3 +350,8 @@
 - `worktree-cleanup`：MEM-INC-036
 - `write-amplification`：MEM-INC-023
 - `yaml`：MEM-INC-017
+- `事务`：MEM-INC-038
+- `刷新令牌`：MEM-INC-038
+- `安全`：MEM-INC-038
+- `认证`：MEM-INC-038
+- `迁移测试`：MEM-INC-037

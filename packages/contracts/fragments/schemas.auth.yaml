@@ -1,0 +1,158 @@
+# 账号认证与用户管理 schema。
+# 对应 backend/app/infrastructure/db/models/identity.py（迁移 0089）、
+# backend/app/api/v1/auth_schemas.py 与 auth_refresh_tokens 表。
+
+AccountStatus:
+  type: string
+  enum: [ACTIVE, DISABLED]
+  description: |
+    `users.status` 的 CHECK 约束同源值。`DISABLED` 账号不能登录、
+    不能刷新令牌，其既有刷新令牌在停用时被整族吊销。
+
+UserAccount:
+  type: object
+  additionalProperties: false
+  required:
+    - user_id
+    - display_name
+    - email
+    - platform_role
+    - status
+    - last_login_at
+    - created_at
+    - version
+  properties:
+    user_id: { type: string, format: uuid }
+    display_name: { type: string, minLength: 1, maxLength: 200 }
+    email: { type: [string, "null"], format: email, maxLength: 254 }
+    platform_role: { $ref: "../openapi.yaml#/components/schemas/PlatformRole" }
+    status: { $ref: "../openapi.yaml#/components/schemas/AccountStatus" }
+    last_login_at: { type: [string, "null"], format: date-time }
+    created_at: { type: string, format: date-time }
+    version:
+      type: integer
+      minimum: 1
+      description: 乐观锁版本；`PATCH /users/{user_id}` 必须带 `If-Match`。
+
+UserAccountPage:
+  type: object
+  additionalProperties: false
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: { $ref: "../openapi.yaml#/components/schemas/UserAccount" }
+    next_cursor: { type: [string, "null"] }
+
+AuthSession:
+  type: object
+  additionalProperties: false
+  required:
+    - access_token
+    - expires_in
+    - refresh_token
+    - refresh_expires_in
+    - user
+  description: |
+    一次成功认证后的会话材料。`access_token` 用于 `Authorization: Bearer`，
+    有效期默认 60 分钟；`refresh_token` 为 30 天不透明令牌，每次刷新都会轮换，
+    旧令牌再次使用会被判定为复用并吊销整族。
+  properties:
+    access_token: { type: string, minLength: 1 }
+    token_type:
+      type: string
+      enum: [Bearer]
+      description: 固定为 `Bearer`；实现总返回该值，故不列入 required。
+    expires_in:
+      type: integer
+      minimum: 1
+      description: 访问令牌剩余有效期（秒）。
+    refresh_token: { type: string, minLength: 1 }
+    refresh_expires_in:
+      type: integer
+      minimum: 1
+      description: 刷新令牌有效期（秒）。
+    user: { $ref: "../openapi.yaml#/components/schemas/UserAccount" }
+
+AuthConfig:
+  type: object
+  additionalProperties: false
+  required: [registration_open, bootstrap_required, bootstrap_token_required]
+  description: |
+    登录页据此决定是否展示注册入口。`bootstrap_required` 为真表示系统里还没有
+    任何密码账号（首次部署），此时注册入口即使全局关闭也会自动开放一次，
+    用于创建引导管理员。
+  properties:
+    registration_open: { type: boolean }
+    bootstrap_required: { type: boolean }
+    bootstrap_token_required:
+      type: boolean
+      description: 为真时首次注册必须携带部署配置的引导令牌。
+
+RegisterRequest:
+  type: object
+  additionalProperties: false
+  required: [email, password, display_name]
+  properties:
+    email: { type: string, format: email, minLength: 3, maxLength: 254 }
+    password: { type: string, minLength: 1, maxLength: 128 }
+    display_name: { type: string, minLength: 1, maxLength: 200 }
+    bootstrap_token: { type: [string, "null"], maxLength: 256 }
+
+LoginRequest:
+  type: object
+  additionalProperties: false
+  required: [email, password]
+  properties:
+    email: { type: string, format: email, minLength: 3, maxLength: 254 }
+    password: { type: string, minLength: 1, maxLength: 128 }
+
+RefreshRequest:
+  type: object
+  additionalProperties: false
+  required: [refresh_token]
+  properties:
+    refresh_token: { type: string, minLength: 1, maxLength: 512 }
+
+LogoutRequest:
+  type: object
+  additionalProperties: false
+  required: [refresh_token]
+  properties:
+    refresh_token: { type: string, minLength: 1, maxLength: 512 }
+
+ChangePasswordRequest:
+  type: object
+  additionalProperties: false
+  required: [current_password, new_password]
+  properties:
+    current_password: { type: string, minLength: 1, maxLength: 128 }
+    new_password: { type: string, minLength: 1, maxLength: 128 }
+
+UserCreateRequest:
+  type: object
+  additionalProperties: false
+  required: [email, password, display_name]
+  properties:
+    email: { type: string, format: email, minLength: 3, maxLength: 254 }
+    password: { type: string, minLength: 1, maxLength: 128 }
+    display_name: { type: string, minLength: 1, maxLength: 200 }
+    platform_role: { $ref: "../openapi.yaml#/components/schemas/PlatformRole" }
+
+UserPatchRequest:
+  type: object
+  additionalProperties: false
+  description: |
+    至少提供一个字段，未提供的字段保持不变。必须带 `If-Match: "<version>"`。
+    管理员不能停用或降权自己；系统必须保留至少一个启用中的管理员。
+  properties:
+    display_name: { type: [string, "null"], minLength: 1, maxLength: 200 }
+    platform_role: { $ref: "../openapi.yaml#/components/schemas/PlatformRole" }
+    status: { $ref: "../openapi.yaml#/components/schemas/AccountStatus" }
+
+PasswordResetRequest:
+  type: object
+  additionalProperties: false
+  required: [new_password]
+  properties:
+    new_password: { type: string, minLength: 1, maxLength: 128 }

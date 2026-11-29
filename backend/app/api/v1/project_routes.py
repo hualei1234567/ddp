@@ -17,6 +17,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.api.deps import CurrentPrincipal, require_platform_admin, require_project_permission
+from app.api.v1.auth_dependencies import AuthServiceDep
 from app.api.v1.preconditions import require_expected_version
 from app.api.v1.project_dependencies import ProjectServicesDep
 from app.api.v1.project_schemas import (
@@ -46,11 +47,14 @@ me_router = APIRouter(tags=["platform"])
 @me_router.get("/me", response_model=CurrentUserOut)
 def get_current_user(
     principal: CurrentPrincipal,
-    services: ProjectServicesDep,
+    auth: AuthServiceDep,
 ) -> CurrentUserOut:
-    """返回已认证主体；身份只来自服务端认证，不接受客户端传入的 user_id。"""
-    profile = services.projects.current_user(principal)
-    return CurrentUserOut.from_domain(profile, principal)
+    """返回已认证主体；身份只来自服务端认证，不接受客户端传入的 user_id。
+
+    自 V61-AUTH 起同时回显邮箱、账号状态与乐观锁版本——前端需要知道
+    "当前登录的是谁、是否被停用、管理员改角色时该带哪个 If-Match"。
+    """
+    return CurrentUserOut.from_summary(auth.current_user(principal.user_id), principal)
 
 
 ReadContext = Annotated[

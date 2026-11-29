@@ -46,6 +46,7 @@ from tests.annotation_results_support import (
     prepare_ready_task,
     seed_identity,
 )
+from tests.migrations.user_fixtures import insert_user
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLE = "annotation_ai_suggestions"
@@ -309,16 +310,12 @@ def test_cross_project_reference_is_rejected(tmp_path: Path) -> None:
 
 def seed_identity_other_project(seed: AiSeed, engine: Engine) -> tuple[UUID, UUID]:
     """在库里造第二个项目与用户（用于跨项目引用用例）。"""
-    from app.infrastructure.db.models.identity import Project, User
+    from app.infrastructure.db.models.identity import Project
 
     project_id, user_id = uuid4(), uuid4()
     with seed.factory() as session:
-        session.add_all(
-            [
-                Project(id=project_id, code=f"p-{project_id.hex[:8]}", name="项目 C"),
-                User(id=user_id, display_name="丙"),
-            ]
-        )
+        session.add(Project(id=project_id, code=f"p-{project_id.hex[:8]}", name="项目 C"))
+        insert_user(session, user_id=user_id, display_name="丙")
         session.commit()
     return project_id, user_id
 

@@ -26,6 +26,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from tests.migrations.user_fixtures import insert_user
+
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLE = "webhook_outbox"
 INDEXES = {
@@ -67,14 +69,14 @@ def _seed_context(engine: Engine) -> tuple[object, object, object]:
 
     返回 (project_id, user_id, subscription_id)。
     """
-    from app.infrastructure.db.models.identity import Project, User
+    from app.infrastructure.db.models.identity import Project
     from app.infrastructure.db.models.webhook_subscription import (
         WebhookSubscriptionModel,
     )
 
     project_id, user_id, subscription_id = uuid4(), uuid4(), uuid4()
     with Session(engine) as session:
-        session.add(User(id=user_id, display_name="出站投递测试用户"))
+        insert_user(session, user_id=user_id, display_name="出站投递测试用户")
         session.add(
             Project(
                 id=project_id,

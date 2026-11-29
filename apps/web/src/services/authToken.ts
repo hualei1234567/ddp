@@ -1,29 +1,23 @@
 /**
- * 访问令牌存储。DDP 尚未内置登录/令牌签发，前端只负责携带外部签发的
- * Bearer JWT；令牌按浏览器会话保存，不写入 URL、日志或服务端存储。
+ * 访问令牌读写（兼容既有调用方）。
+ *
+ * 实际存储已迁到 `authSession.ts`：它同时保存刷新令牌与到期时间，支撑
+ * 「不用每次输入」的自动续期。本模块只暴露单令牌视角的薄封装，
+ * 使 `api.ts` / 旧登录抽屉不必感知会话结构。
  */
 
-const STORAGE_KEY = "ddp.access_token";
-
-function session(): Storage | null {
-  try {
-    return typeof sessionStorage === "undefined" ? null : sessionStorage;
-  } catch {
-    return null;
-  }
-}
+import {
+  clearSession,
+  readSession,
+  writeSession,
+} from "./authSession";
 
 export function readAccessToken(): string | null {
-  const storage = session();
-  if (!storage) {
-    return null;
-  }
-  try {
-    const value = storage.getItem(STORAGE_KEY);
-    return value && value.trim() !== "" ? value.trim() : null;
-  } catch {
-    return null;
-  }
+  return readSession()?.accessToken ?? null;
+}
+
+export function readRefreshToken(): string | null {
+  return readSession()?.refreshToken ?? null;
 }
 
 export function normalizeBearerToken(raw: string): string {
@@ -33,28 +27,22 @@ export function normalizeBearerToken(raw: string): string {
     .trim();
 }
 
+/**
+ * 保存手工粘贴的外部签发令牌。
+ *
+ * 手工令牌没有对应的刷新令牌——清除旧刷新令牌是**必须**的，否则自动续期
+ * 会拿一个属于别人的刷新令牌把会话换成一个不同的身份。
+ */
 export function storeAccessToken(token: string): string | null {
   const trimmed = normalizeBearerToken(token);
-  const storage = session();
-  if (trimmed === "" || !storage) {
+  if (trimmed === "") {
     return null;
   }
-  try {
-    storage.setItem(STORAGE_KEY, trimmed);
-    return trimmed;
-  } catch {
-    return null;
-  }
+  clearSession();
+  writeSession({ accessToken: trimmed, refreshToken: null, expiresInSeconds: null });
+  return trimmed;
 }
 
 export function clearAccessToken(): void {
-  const storage = session();
-  if (!storage) {
-    return;
-  }
-  try {
-    storage.removeItem(STORAGE_KEY);
-  } catch {
-    // 浏览器禁用存储时忽略；调用方仍可继续以未认证状态浏览。
-  }
+  clearSession();
 }

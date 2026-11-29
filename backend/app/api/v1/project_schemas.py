@@ -16,7 +16,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.application.projects.ports import UserProfile
+from app.application.identity.ports import UserSummary
 from app.domain.identity.models import PlatformRole, Principal, ProjectRole
 from app.domain.identity.projects import (
     PROJECT_CODE_MAX_LENGTH,
@@ -144,13 +144,26 @@ class CurrentUserOut(BaseModel):
     user_id: UUID
     display_name: str
     platform_role: PlatformRole
+    # 以下字段由账号体系补充（迁移 0089）：前端据此显示邮箱、停用态与
+    # 乐观锁版本；历史外部签发账号可能没有邮箱（``null``）或被停用。
+    email: str | None = None
+    status: str = "ACTIVE"
+    version: int = 1
+    last_login_at: datetime | None = None
 
     @classmethod
-    def from_domain(cls, profile: UserProfile, principal: Principal) -> CurrentUserOut:
+    def from_summary(cls, user: UserSummary, principal: Principal) -> CurrentUserOut:
+        # ``platform_role`` 取自令牌声明（与 ``ProjectContext.can`` 的授权判定同源）；
+        # 库里的 ``users.platform_role`` 是签发时的来源，二者在令牌有效期内可能
+        # 短暂不一致——改角色会同时吊销刷新令牌，最长一个访问令牌周期后自愈。
         return cls(
-            user_id=profile.user_id,
-            display_name=profile.display_name,
+            user_id=user.user_id,
+            display_name=user.display_name,
             platform_role=principal.platform_role,
+            email=user.email,
+            status=user.status,
+            version=user.version,
+            last_login_at=user.last_login_at,
         )
 
 

@@ -31,6 +31,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from tests.migrations.user_fixtures import insert_user
+
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLE = "annotation_honeypot_state"
 INDEXES = {"ix_annotation_honeypot_state_project_state"}
@@ -70,17 +72,13 @@ def _seed_project(engine: Engine) -> tuple[object, object, object]:
     返回 (project_id, annotator_id, operator_id)；标注员 id 必须真实存在
     （表对 ``users.id`` 有 FK），测试用 ``operator_id`` 直插绕过接线层。
     """
-    from app.infrastructure.db.models.identity import Project, User
+    from app.infrastructure.db.models.identity import Project
 
     project_id, annotator_id, operator_id = uuid4(), uuid4(), uuid4()
     with Session(engine) as session:
-        session.add_all(
-            [
-                Project(id=project_id, code="hp-proj", name="熔断项目"),
-                User(id=annotator_id, display_name="标注员"),
-                User(id=operator_id, display_name="操作人"),
-            ]
-        )
+        session.add(Project(id=project_id, code="hp-proj", name="熔断项目"))
+        insert_user(session, user_id=annotator_id, display_name="标注员")
+        insert_user(session, user_id=operator_id, display_name="操作人")
         session.commit()
     return project_id, annotator_id, operator_id
 

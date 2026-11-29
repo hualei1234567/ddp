@@ -27,11 +27,15 @@ def test_returns_authenticated_member(
     response = make_client(factory, ids.editor_a).get(ME)
 
     assert response.status_code == 200, response.text
-    assert response.json() == {
-        "user_id": str(ids.editor_a),
-        "display_name": "编辑者",
-        "platform_role": "member",
-    }
+    body = response.json()
+    assert body["user_id"] == str(ids.editor_a)
+    assert body["display_name"] == "编辑者"
+    assert body["platform_role"] == "member"
+    # 迁移 0089 起 /me 同时回显账号凭据视图（历史外部签发账号没有邮箱）。
+    assert body["email"] is None
+    assert body["status"] == "ACTIVE"
+    assert body["version"] == 1
+    assert body["last_login_at"] is None
 
 
 def test_platform_admin_role_is_reported(
