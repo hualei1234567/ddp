@@ -274,6 +274,15 @@ export const navSections: NavSection[] = [
         available: true,
       },
       {
+        // V61-AUTH：平台账号目录（邮箱/角色/启用状态/重置密码）。
+        // 页面自身会再次校验平台管理员身份，普通成员看到「无权访问」说明。
+        path: "/users",
+        label: "账号与权限",
+        description: "平台账号目录：角色授予、停用与密码重置（仅平台管理员）。",
+        icon: createElement(SafetyCertificateOutlined),
+        available: true,
+      },
+      {
         path: "/suppliers",
         label: "供应商与交付",
         description: "供应商档案、到货批次、片段裁决与验收核验账本。",

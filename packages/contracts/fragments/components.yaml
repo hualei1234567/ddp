@@ -279,6 +279,12 @@ responses:
       application/json:
         schema:
           $ref: "./schemas.common.yaml#/ErrorEnvelope"
+  Locked:
+    description: 账号因连续登录失败被临时锁定（`account_locked`，423）；到期自动解除。
+    content:
+      application/json:
+        schema:
+          $ref: "./schemas.common.yaml#/ErrorEnvelope"
   Conflict:
     description: 状态/版本/分片/幂等/唯一性冲突（409）。
     content:

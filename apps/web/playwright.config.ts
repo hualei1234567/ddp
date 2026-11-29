@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import { defineConfig, devices } from "@playwright/test";
 
 /**
@@ -9,13 +11,58 @@ import { defineConfig, devices } from "@playwright/test";
  *   会打印 `SKIPPED: 未提供 DDP_E2E_BASE_URL` 并退出 0；直接调用
  *   `playwright test` 时，各 spec 通过 `test.skip` 标记为 skipped
  *   （Playwright 报告里是 skipped，不是 passed，不会被误当成通过）；
- * - **不写死凭据**：身份通过 `DDP_E2E_USER_ID` 注入 `X-User-Id` 头，
- *   仅对本地回环后端有效（后端 `DDP_LOCAL_HEADER_AUTH=true` + loopback 才接受）。
+ * - **不写死凭据**：身份由 `DDP_E2E_USER_ID` + 本地栈的 `DDP_E2E_JWT_SECRET`
+ *   签出一枚短寿命 JWT，写入浏览器 `localStorage`（登录闸门读这里），
+ *   同时注入 `X-User-Id` 供直接 API 调用走本地 Header 认证。
+ *   两者只在 local + loopback 后端被接受。
  *
  * 启动方式见 `scripts/e2e/README.md`。
  */
 const baseURL = process.env.DDP_E2E_BASE_URL?.trim() ?? "";
 const userId = process.env.DDP_E2E_USER_ID?.trim() ?? "";
+
+/**
+ * 默认身份令牌：V61-AUTH 之后前端登录闸门读 `localStorage` 里的访问令牌，
+ * 只注入 `X-User-Id` 已经进不去业务页。这里为全部用例预置一枚有效 JWT，
+ * 需要切换身份的用例再调用 `e2e/support.ts` 的 `loginAs` 覆盖。
+ */
+function defaultStorageState(): object | undefined {
+  if (!userId || !baseURL) {
+    return undefined;
+  }
+  const secret =
+    process.env.DDP_E2E_JWT_SECRET?.trim() || "replace-me-in-production";
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value: string) =>
+    Buffer.from(value, "utf8").toString("base64url");
+  const header = encode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const body = encode(
+    JSON.stringify({
+      sub: userId,
+      platform_role: "member",
+      iss: process.env.DDP_E2E_JWT_ISSUER?.trim() || "ddp",
+      aud: process.env.DDP_E2E_JWT_AUDIENCE?.trim() || "ddp-api",
+      iat: now,
+      exp: now + 3600,
+    }),
+  );
+  const signature = createHmac("sha256", secret)
+    .update(`${header}.${body}`)
+    .digest("base64url");
+  return {
+    cookies: [],
+    origins: [
+      {
+        origin: new URL(baseURL).origin,
+        localStorage: [
+          { name: "ddp.access_token", value: `${header}.${body}.${signature}` },
+        ],
+      },
+    ],
+  };
+}
+
+const storageState = defaultStorageState();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -38,6 +85,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     // 本地 Header 身份：只在 local + loopback 后端生效，生产环境会被拒绝。
     extraHTTPHeaders: userId ? { "X-User-Id": userId } : {},
+    ...(storageState ? { storageState: storageState as never } : {}),
     locale: "zh-CN",
   },
   projects: [

@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearAccessToken,
   readAccessToken,
+  readRefreshToken,
   storeAccessToken,
 } from "./authToken";
+import { readSession, writeSession } from "./authSession";
 
 function createStorage(): Storage {
   const data = new Map<string, string>();
@@ -26,7 +28,9 @@ function createStorage(): Storage {
 
 describe("访问令牌存储", () => {
   beforeEach(() => {
-    vi.stubGlobal("sessionStorage", createStorage());
+    // 会话持久化在 localStorage（跨浏览器会话保留，避免每次重新登录）。
+    const storage = createStorage();
+    vi.stubGlobal("localStorage", storage);
   });
 
   afterEach(() => {
@@ -60,5 +64,37 @@ describe("访问令牌存储", () => {
     storeAccessToken("token-value");
     clearAccessToken();
     expect(readAccessToken()).toBeNull();
+  });
+
+  it("手工令牌会清掉旧刷新令牌，避免用别人的会话续期", () => {
+    writeSession({
+      accessToken: "old-access",
+      refreshToken: "old-refresh",
+      expiresInSeconds: 3600,
+    });
+    expect(readRefreshToken()).toBe("old-refresh");
+
+    storeAccessToken("manual-token");
+    expect(readAccessToken()).toBe("manual-token");
+    expect(readRefreshToken()).toBeNull();
+  });
+
+  it("写入会话时同时保存刷新令牌与到期时间", () => {
+    writeSession({
+      accessToken: "access-1",
+      refreshToken: "refresh-1",
+      expiresInSeconds: 600,
+    });
+    const session = readSession();
+    expect(session?.accessToken).toBe("access-1");
+    expect(session?.refreshToken).toBe("refresh-1");
+    expect(session?.expiresAt).toBeGreaterThan(Date.now());
+  });
+
+  it("清除会话同时清掉刷新令牌与到期时间", () => {
+    writeSession({ accessToken: "a", refreshToken: "r", expiresInSeconds: 60 });
+    clearAccessToken();
+    expect(readSession()).toBeNull();
+    expect(readRefreshToken()).toBeNull();
   });
 });

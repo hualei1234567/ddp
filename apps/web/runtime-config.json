@@ -1,0 +1,4 @@
+{
+  "apiBase": "https://accordingly-pal-voting-levy.trycloudflare.com",
+  "note": "后端公网地址。Quick Tunnel 重启后会变化；改这里并提交即可，无需重建前端。"
+}

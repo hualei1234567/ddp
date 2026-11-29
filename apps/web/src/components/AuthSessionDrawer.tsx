@@ -40,6 +40,8 @@ export interface AuthSessionDrawerProps {
   currentUser: CurrentUser | null;
   onClose: () => void;
   onSessionChange: (user: CurrentUser | null, hasToken: boolean) => void;
+  /** 退出登录：由 AuthProvider 提供的统一登出（含服务端吊销刷新令牌）。 */
+  onLogout?: () => Promise<void> | void;
   onSelectProject: (projectId: string) => void;
   identity?: IdentityApi;
   projects?: ProjectListPort;
@@ -152,6 +154,7 @@ export default function AuthSessionDrawer({
   onClose,
   onSessionChange,
   onSelectProject,
+  onLogout,
   identity = identityApi,
   projects = projectManagementApi,
 }: AuthSessionDrawerProps) {
@@ -223,7 +226,11 @@ export default function AuthSessionDrawer({
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // 先让服务端吊销刷新令牌，再清本地会话；顺序反了就漏掉服务端吊销。
+    if (onLogout) {
+      await onLogout();
+    }
     clearAccessToken();
     setDraft("");
     setErrorText(null);
@@ -244,7 +251,7 @@ export default function AuthSessionDrawer({
           <>
             <CurrentIdentitySection
               user={currentUser}
-              onLogout={handleLogout}
+              onLogout={() => void handleLogout()}
             />
             <AccessibleProjectsSection
               items={projectItems}

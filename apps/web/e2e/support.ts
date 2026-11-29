@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { test } from "@playwright/test";
 
 /**
@@ -205,4 +206,51 @@ export async function fetchAs<T>(
     );
   }
   return (await response.json()) as T;
+}
+
+/** 本地栈的 JWT 密钥（run-local-stack.sh 注入；缺省与后端默认一致）。 */
+function e2eJwtSecret(): string {
+  return process.env.DDP_E2E_JWT_SECRET?.trim() || "replace-me-in-production";
+}
+
+function base64url(value: string): string {
+  return Buffer.from(value, "utf8").toString("base64url");
+}
+
+/** 用后端同一密钥签一枚 E2E 令牌（HS256），仅用于本地回环栈。 */
+export function signE2eJwt(claims: Record<string, unknown>): string {
+  const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const body = base64url(JSON.stringify(claims));
+  const signature = createHmac("sha256", e2eJwtSecret())
+    .update(`${header}.${body}`)
+    .digest("base64url");
+  return `${header}.${body}.${signature}`;
+}
+
+/**
+ * 以指定身份进入页面（V61-AUTH 之后）。
+ *
+ * 登录闸门读 `localStorage` 里的访问令牌，仅注入 `X-User-Id` 不再足以进入业务页。
+ * 这里同时做三件事：写入一枚有效 JWT（`addInitScript` 在每次导航前执行）、
+ * 设置 `X-User-Id`（供直接 API 调用走本地 Header 认证）、返回令牌便于断言。
+ */
+export async function loginAs(
+  page: import("@playwright/test").Page,
+  userId: string,
+  options: { platformRole?: "member" | "admin"; expiresInSeconds?: number } = {},
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const token = signE2eJwt({
+    sub: userId,
+    platform_role: options.platformRole ?? "member",
+    iss: process.env.DDP_E2E_JWT_ISSUER?.trim() || "ddp",
+    aud: process.env.DDP_E2E_JWT_AUDIENCE?.trim() || "ddp-api",
+    iat: now,
+    exp: now + (options.expiresInSeconds ?? 3600),
+  });
+  await page.addInitScript((value: string) => {
+    window.localStorage.setItem("ddp.access_token", value);
+  }, token);
+  await page.setExtraHTTPHeaders({ "X-User-Id": userId });
+  return token;
 }

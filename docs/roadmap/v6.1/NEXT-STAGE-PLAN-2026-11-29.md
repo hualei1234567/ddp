@@ -81,3 +81,54 @@
 - 复核 4 张 PARTIAL 卡片的剩余缺口是否已在任务卡里逐条登记。
 
 需要我停下来等你就这三个决策点拍板，还是先按「不改变对外行为」的子集继续推进？
+
+---
+
+## 五、2026-11-29 夜：V61-AUTH 已完成，遗留项的当前状态
+
+本轮（PR #188）交付了**账号密码登录与完整用户权限体系**，并修掉公网「加载失败」
+的结构性根因（前端把 Quick Tunnel 域名烤进 bundle）。详见
+`docs/roadmap/v6.1/V61-AUTH-登录与权限-交付说明-2026-11-29.md`。
+
+下列遗留项**本轮未做**，逐条给出可执行的拆解，均按独立 PR 推进：
+
+### V61-006 图像 Observation 投影接入导出链路（`MISSING`）
+
+- 现状：`data-platform/ddp_data/canonical/image_observation.py` 的投影已实现并有单测，
+  但导出侧 `backend/app/domain/datasets/exporting.py` 仍写死
+  `"frame_level_mapping": False`，没有消费方。
+- 为什么当初停下：接入会改变导出产物里的 observation 计数与文件 Hash，
+  属于**对外可见的数据契约变化**，需要单独的版本与兼容说明。
+- 拆解：① 在 `build_export_artifacts` 增加可选的 observation 清单产物；
+  ② `ExportEpisodeSource` 增加帧定位信息端口；③ 导出格式版本号 +1 并保持旧版本可读；
+  ④ 契约与文档更新；⑤ 用真实视频资产做端到端校验。
+
+### V61-016 Episode 级隔离恢复流程（`MISSING`）
+
+- 现状：`backend/app/application/episodes/` 中没有任何 `recover` 路径；
+  隔离（quarantine）只有标记，没有恢复状态机。
+- 拆解：① 定义 `QUARANTINED → RECOVERING → ACTIVE` 状态机与权限（谁可恢复）；
+  ② 领域层状态迁移 + 不变量；③ 应用用例 + 审计事件；④ API + 契约；⑤ 迁移与测试。
+
+### V61-019 Token 预算告警投递（`MISSING`）
+
+- 现状：`evaluate_token_budget` 与只读端点已有，但预算来自查询参数，
+  没有持久化配置，因此没有"主动告警"的触发点。
+- 拆解：① 新表 `project_token_budgets` + 迁移；② 管理端点（owner）；
+  ③ Worker 定时评估 + outbox 事件（需登记 `DISPATCH_EVENTS` 与消费者）；
+  ④ 接入既有 webhook 出站白名单；⑤ 测试：触发/不触发/降级。
+
+### V61-023 上传入口许可门禁与脱敏审计（`MISSING`）
+
+- 现状：许可门禁只作用于**数据源导入**（`application/datasources/use_cases.py`），
+  `POST /uploads` 没有 data source 概念，可绕过。
+- 拆解：① 上传会话增加 `license` / `access_condition` 元数据（或必须绑定 data source）；
+  ② 复用 `evaluate_license_gate`；③ 脱敏审计：定义敏感字段清单 + 审计事件；
+  ④ 迁移、契约、测试（含绕过用例）。
+
+### 其余
+
+- V61-009 全量 200 demos 基准：`PARTIAL`，需要先有足量真实样本入库；
+- V61-020 真机 Pilot / V61-025 GPU：`BLOCKED`（无硬件）；
+- `www.ddp.online`：`UNVERIFIED`（等 NS 切换）；
+- Dependabot 积压：保持冻结，避免与主线变更互相干扰。

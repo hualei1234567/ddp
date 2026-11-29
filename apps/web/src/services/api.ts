@@ -1,5 +1,6 @@
 import type { ErrorEnvelope } from "../types/api";
 import type { HealthResponse, PlatformMeta } from "../types/platform";
+import { currentApiBase, normalizeApiBase } from "./apiBase";
 import { readAccessToken } from "./authToken";
 import {
   parseErrorEnvelope,
@@ -81,6 +82,20 @@ export interface RequestOptions<T> {
   timeoutMs?: number;
   /** 响应结构校验函数；外部数据进入 UI 前必须提供。 */
   validate?: (value: unknown) => T;
+  /** 内部使用：本次请求不再触发 401 自动续期（避免刷新请求自我递归）。 */
+  skipAuthRefresh?: boolean;
+}
+
+/**
+ * 401 续期处理器由 `authApi` 注册（避免 api.ts 反向依赖认证模块）。
+ * 返回 true 表示已换到新令牌，调用方可以用同一请求重试一次。
+ */
+type UnauthorizedHandler = () => Promise<boolean>;
+
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
 }
 
 export interface ApiClientConfig {
@@ -250,22 +265,42 @@ async function parseResponse<T>(
  * 与响应结构校验。页面不得自行调用 fetch。
  */
 export class ApiClient {
-  private readonly baseUrl: string;
+  private readonly explicitBaseUrl: string;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(config: ApiClientConfig = {}) {
-    this.baseUrl = (
-      config.baseUrl ??
-      import.meta.env.VITE_API_BASE ??
-      ""
-    ).replace(/\/+$/, "");
+    // 显式传入的 baseUrl（测试/嵌入场景）优先；否则每次请求都按运行时规则解析，
+    // 这样后端换域名时无需重建前端。
+    this.explicitBaseUrl = normalizeApiBase(config.baseUrl);
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.fetchImpl =
       config.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   async request<T>(path: string, options: RequestOptions<T> = {}): Promise<T> {
+    try {
+      return await this.send<T>(path, options);
+    } catch (error) {
+      // 访问令牌过期是常态（默认 60 分钟）：用刷新令牌换一次再重试，
+      // 用户不必在任何页面中途重新登录。刷新本身带 skipAuthRefresh，
+      // 不会自我递归；失败则原样抛出，由调用方决定是否跳登录页。
+      if (
+        error instanceof ApiError &&
+        error.status === 401 &&
+        !options.skipAuthRefresh &&
+        unauthorizedHandler !== null
+      ) {
+        const recovered = await unauthorizedHandler();
+        if (recovered) {
+          return await this.send<T>(path, { ...options, skipAuthRefresh: true });
+        }
+      }
+      throw error;
+    }
+  }
+
+  private async send<T>(path: string, options: RequestOptions<T> = {}): Promise<T> {
     const requestId = createRequestId();
     const headers: Record<string, string> = {
       Accept: "application/json",
@@ -321,7 +356,7 @@ export class ApiClient {
       let response: Response;
       try {
         response = await this.fetchImpl(
-          buildUrl(this.baseUrl, path, options.query),
+          buildUrl(this.base, path, options.query),
           {
             method: options.method ?? "GET",
             headers,
@@ -340,6 +375,10 @@ export class ApiClient {
       }
       externalSignal?.removeEventListener("abort", onExternalAbort);
     }
+  }
+
+  private get base(): string {
+    return this.explicitBaseUrl !== "" ? this.explicitBaseUrl : currentApiBase();
   }
 
   get<T>(

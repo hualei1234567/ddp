@@ -57,7 +57,7 @@ from app.domain.devices.errors import DeviceDomainError
 from app.domain.edge_agents.errors import EdgeAgentDomainError
 from app.domain.episodes.errors import EpisodeDomainError
 from app.domain.governance.errors import GovernanceDomainError
-from app.domain.identity.errors import CrossProjectAccessError
+from app.domain.identity.errors import CrossProjectAccessError, IdentityDomainError
 from app.domain.ingestion.errors import IngestionDomainError
 from app.domain.locations.errors import LocationDomainError
 from app.domain.modelops.errors import ModelOpsDomainError
@@ -411,6 +411,20 @@ def create_app() -> FastAPI:
         exc: IntegrityError,
     ) -> JSONResponse:
         error = integrity_error_to_app(exc)
+        _log_domain_error(request, exc, error)
+        return JSONResponse(
+            status_code=error.status_code,
+            content=_error_payload(request, error),
+        )
+
+    @app.exception_handler(IdentityDomainError)
+    async def handle_identity_domain_error(
+        request: Request,
+        exc: IdentityDomainError,
+    ) -> JSONResponse:
+        # 身份域错误自带稳定 code 与 HTTP 状态（401/403/409/422/423）；
+        # 消息由领域层给出且不含账号是否存在等可枚举信息。
+        error = AppError(exc.code, exc.message, exc.http_status)
         _log_domain_error(request, exc, error)
         return JSONResponse(
             status_code=error.status_code,

@@ -27,6 +27,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from tests.migrations.user_fixtures import insert_user
+
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLE = "ai_token_usage"
 INDEXES = {
@@ -66,17 +68,13 @@ def _engine(url: str) -> Engine:
 
 def _seed_project(engine: Engine) -> tuple[object, object]:
     """建最小身份上下文：1 个项目 + 2 个用户（审计列的外键目标）。"""
-    from app.infrastructure.db.models.identity import Project, User
+    from app.infrastructure.db.models.identity import Project
 
     project_id, owner_id, auditor_id = uuid4(), uuid4(), uuid4()
     with Session(engine) as session:
-        session.add_all(
-            [
-                Project(id=project_id, code="token-proj", name="Token 台账项目"),
-                User(id=owner_id, display_name="负责人"),
-                User(id=auditor_id, display_name="记录人"),
-            ]
-        )
+        session.add(Project(id=project_id, code="token-proj", name="Token 台账项目"))
+        insert_user(session, user_id=owner_id, display_name="负责人")
+        insert_user(session, user_id=auditor_id, display_name="记录人")
         session.commit()
     return project_id, auditor_id
 

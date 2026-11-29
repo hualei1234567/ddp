@@ -625,3 +625,31 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- 登录页（V61-AUTH） ------------------------------------------------ */
+/* 登录页在路由之外，没有 Sider/Header，必须自己撑满视口并居中。 */
+.ddp-auth-loading {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--ddp-bg-subtle, #f5f7fa);
+}
+
+.ddp-login {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: linear-gradient(160deg, #f0f5ff 0%, #fafafa 55%, #f6ffed 100%);
+}
+
+.ddp-login-card {
+  width: 100%;
+  max-width: 420px;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.08);
+  border-radius: 16px;
+}

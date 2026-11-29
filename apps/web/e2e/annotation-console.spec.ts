@@ -10,7 +10,7 @@ import { expect, test } from "@playwright/test";
  * `IN_PROGRESS` 的分配（见 `scripts/e2e/` 的真实链路种子）。未提供环境时
  * 整组 skipped，不会把"没跑"当成"通过"。
  */
-import { skipWithoutSeed } from "./support";
+import { loginAs, skipWithoutSeed } from "./support";
 
 /** 页面上同时存在多个已挂载但隐藏的下拉；只操作当前展开的那一个。 */
 function visibleDropdown(page: import("@playwright/test").Page) {
@@ -105,7 +105,7 @@ test.describe("关键路径：标注控制台", () => {
     const reviewerId = read("DDP_E2E_REVIEWER_ID");
     const taskId = read("DDP_E2E_ANNOTATION_TASK_ID");
     const userId = read("DDP_E2E_USER_ID");
-    await page.setExtraHTTPHeaders({ "X-User-Id": reviewerId });
+    await loginAs(page, reviewerId);
     await page.goto(
       `/annotation/reviews?project_id=${projectId}&task_id=${taskId}`,
     );
@@ -136,7 +136,7 @@ test.describe("关键路径：标注控制台", () => {
     });
 
     // 6. 复核后身份切回标注人，界面显示服务端推进后的终态。
-    await page.setExtraHTTPHeaders({ "X-User-Id": userId });
+    await loginAs(page, userId);
     await page.reload();
     await expect(page.getByText("复核：已通过")).toBeVisible({ timeout: 30_000 });
   });
