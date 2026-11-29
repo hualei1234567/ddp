@@ -8,9 +8,10 @@
 | 项 | 值 |
 |---|---|
 | 基线 | `main` = `867ca7ab` |
-| 迁移 | **0089**（`users` 凭据列 + `auth_refresh_tokens`） |
+| 迁移 | **0089** 已应用到生产库（`alembic_version=0089`） |
 | 契约 | **1.43.0 / 286 路径**（新增 9 条 `/auth/*`、`/users/*`） |
 | 记忆卡 | **52 张 ACTIVE**（新增 MEM-INC-037/038/039） |
+| 公网 | `https://ddp-web.pages.dev` 登录页正常；`/api/v1/auth/config` → `bootstrap_token_required: true` |
 | ADR | **0052 scrypt 密码哈希** |
 
 ## 新增能力
@@ -51,7 +52,7 @@
 
 | 项 | 状态 |
 |---|---|
-| 公网前端重建（Pages 需要一次构建才会带上新代码） | `BLOCKED`（需 Pages 侧触发/推送 main） |
+| ~~公网前端重建~~ | `VERIFIED`：`main`=`6eb13bed` 已推送，Pages 自动构建完成（bundle `index-Ibqt2bef.js`），公网页面为登录页、无「加载失败」 |
 | V61-006 投影接入导出链路 / V61-016 Episode 恢复 / V61-019 告警投递 / V61-023 上传门禁 | `MISSING` |
 | V61-009 全量 200 demos 基准 | `PARTIAL` |
 | V61-020 真机 Pilot / V61-025 GPU | `BLOCKED` |
