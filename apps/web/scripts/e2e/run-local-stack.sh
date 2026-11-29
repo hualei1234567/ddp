@@ -215,6 +215,7 @@ echo "[5/6] 构建并启动前端预览 127.0.0.1:${WEB_PORT}"
 (
   cd "${WEB_DIR}"
   DDP_WEB_API_PROXY="http://127.0.0.1:${API_PORT}" \
+    VITE_DISABLE_RUNTIME_CONFIG="1" \
     npm run build >"${TMP_DIR}/web-build.log" 2>&1 || {
       echo "前端构建失败，日志：" >&2
       cat "${TMP_DIR}/web-build.log" >&2

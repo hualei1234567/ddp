@@ -150,6 +150,8 @@ class CurrentUserOut(BaseModel):
     status: str = "ACTIVE"
     version: int = 1
     last_login_at: datetime | None = None
+    # 与 `/users` 的账号视图同形，前端可用同一个解析器消费两个端点。
+    created_at: datetime | None = None
 
     @classmethod
     def from_summary(cls, user: UserSummary, principal: Principal) -> CurrentUserOut:
@@ -164,6 +166,7 @@ class CurrentUserOut(BaseModel):
             status=user.status,
             version=user.version,
             last_login_at=user.last_login_at,
+            created_at=user.created_at,
         )
 
 

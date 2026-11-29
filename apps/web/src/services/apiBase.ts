@@ -112,6 +112,12 @@ export async function bootstrapApiBase(): Promise<void> {
   if (hasApiBaseOverride()) {
     return;
   }
+  // 本地开发与 E2E 本地栈必须用同源相对路径（vite 代理转发到本地后端）。
+  // 若在这里读公网运行时常量，本地栈会把请求打到公网生产后端——身份与密钥
+  // 都不匹配，表现为"页面一直停在登录页"（本地 E2E 实测踩到过）。
+  if (import.meta.env.DEV || import.meta.env.VITE_DISABLE_RUNTIME_CONFIG === "1") {
+    return;
+  }
   const controller =
     typeof AbortController === "undefined" ? null : new AbortController();
   const timer =

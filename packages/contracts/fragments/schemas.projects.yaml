@@ -140,3 +140,4 @@ CurrentUser:
       minimum: 1
       description: 管理员修改账号时的乐观锁版本（`If-Match`）。
     last_login_at: { type: [string, "null"], format: date-time }
+    created_at: { type: [string, "null"], format: date-time }

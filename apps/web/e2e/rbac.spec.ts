@@ -557,8 +557,11 @@ test.describe("V51-013 多角色：会话过期", () => {
     // 登录页，而不是"能进页面但每个请求都失败"的坏状态。
     await actAs(page, env.ownerId);
     await page.goto("/projects");
+    // 必须用 addInitScript 而不是 evaluate：actAs 注册的初始化脚本会在**每次**
+    // 导航时把有效令牌写回 localStorage，evaluate 写入的过期令牌会被下一次
+    // goto 覆盖掉。后注册的脚本先执行序更靠后，因此这里能稳定生效。
     const expired = signJwt(claims);
-    await page.evaluate((token) => {
+    await page.addInitScript((token: string) => {
       localStorage.setItem("ddp.access_token", token);
     }, expired);
     await page.goto(
@@ -566,10 +569,5 @@ test.describe("V51-013 多角色：会话过期", () => {
     );
     await expect(page.getByText("账号登录")).toBeVisible({ timeout: 30_000 });
     await expectAbsent(page, "可执行动作");
-
-    // 清理令牌，避免影响后续（同 worker 内复用的浏览器上下文）。
-    await page.evaluate(() => {
-      localStorage.removeItem("ddp.access_token");
-    });
   });
 });

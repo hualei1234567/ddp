@@ -36,6 +36,9 @@ def test_returns_authenticated_member(
     assert body["status"] == "ACTIVE"
     assert body["version"] == 1
     assert body["last_login_at"] is None
+    # 前端用同一个账号解析器消费 `/me` 与 `/users`；缺 created_at 会让
+    # 登录闸门判定"未登录"（本地 E2E 实测踩到过），必须固定住。
+    assert isinstance(body["created_at"], str) and body["created_at"]
 
 
 def test_platform_admin_role_is_reported(
