@@ -521,6 +521,10 @@ security:
 tags:
   - name: platform
     description: 健康检查与平台元信息
+  - name: auth
+    description: 账号注册、密码登录、令牌刷新与会话登出（匿名可访问，登录本身即在换取凭据）
+  - name: users
+    description: 平台管理员账号管理：角色授予、停用与密码重置
   - name: devices
     description: 设备档案、项目隔离、乐观锁与生命周期动作
   - name: sensors
@@ -1345,6 +1349,7 @@ components:
     UnsupportedMediaType: {$ref: "./fragments/components.yaml#/responses/UnsupportedMediaType"}
     UnprocessableEntity: {$ref: "./fragments/components.yaml#/responses/UnprocessableEntity"}
     PreconditionRequired: {$ref: "./fragments/components.yaml#/responses/PreconditionRequired"}
+    Locked: {$ref: "./fragments/components.yaml#/responses/Locked"}
     TooManyRequests: {$ref: "./fragments/components.yaml#/responses/TooManyRequests"}
     ServiceUnavailable: {$ref: "./fragments/components.yaml#/responses/ServiceUnavailable"}
   schemas:

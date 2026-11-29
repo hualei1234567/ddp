@@ -207,6 +207,8 @@ class AuthService:
             self._refresh_tokens.revoke_family(record.family_id, now=now)
             # 必须在抛错前提交：会话依赖在异常时回滚，不提交等于没吊销。
             self._uow.commit()
+            # 规则按消息里的 "token" 字样命中；实际只记录 user_id 与族 ID，不含任何令牌值。
+            # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure  # noqa: E501
             logger.warning(
                 "auth.refresh_token_reused user_id=%s family=%s", record.user_id, record.family_id
             )
@@ -285,6 +287,8 @@ class AuthService:
         self._credentials.update_password_hash(user_id, self._hasher.hash(new_password), now=now)
         self._refresh_tokens.revoke_all_for_user(user_id, now=now)
         self._uow.commit()
+        # 规则按消息里的 "password" 字样命中；事件名本身不含密码值，只记录 user_id。
+        # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure  # noqa: E501
         logger.info("auth.password_changed user_id=%s", user_id)
 
     # ------------------------------------------------------------------
@@ -394,6 +398,8 @@ class AuthService:
         self._credentials.update_password_hash(user_id, self._hasher.hash(new_password), now=now)
         self._refresh_tokens.revoke_all_for_user(user_id, now=now)
         self._uow.commit()
+        # 规则按消息里的 "password" 字样命中；只记录被重置账号的 user_id，不含密码值。
+        # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure  # noqa: E501
         logger.info("auth.admin_reset_password user_id=%s", user_id)
 
     # ------------------------------------------------------------------

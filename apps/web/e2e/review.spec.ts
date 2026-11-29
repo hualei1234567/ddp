@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { e2eEnv, skipWithoutEnv } from "./support";
+import { e2eEnv, loginAs, skipWithoutEnv } from "./support";
 
 /**
  * 关键路径 2：审核。
@@ -16,7 +16,7 @@ test.describe("关键路径：审核", () => {
 
   test("提交审核决定后状态更新", async ({ page }) => {
     const env = e2eEnv();
-    await page.setExtraHTTPHeaders({ "X-User-Id": env.reviewerId });
+    await loginAs(page, env.reviewerId);
     await page.goto(
       `/data-source-imports/${env.importId}/review?project_id=${env.projectId}`,
     );

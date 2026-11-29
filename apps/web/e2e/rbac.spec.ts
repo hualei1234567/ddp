@@ -26,6 +26,7 @@ import {
   e2eEnv,
   expectApiRejected,
   fetchAs,
+  loginAs,
   rbacEnv,
   requireEnv,
   skipWithoutSeed,
@@ -62,9 +63,9 @@ const TASK_B_NAME = "E2E 隔离对照任务 B";
 const SCHEMA_B_CODE = "e2e-rbac-schema-b";
 const DATASET_B_CODE = "e2e-rbac-ds-b";
 
-/** 以指定身份进入页面：本地栈用 `X-User-Id` 注入身份（仅 local + loopback 生效）。 */
+/** 以指定身份进入页面：写入该身份的有效 JWT 并注入 `X-User-Id`。 */
 async function actAs(page: Page, userId: string): Promise<void> {
-  await page.setExtraHTTPHeaders({ "X-User-Id": userId });
+  await loginAs(page, userId);
 }
 
 /** 断言页面上不出现某个业务字段（权限被拒后不得渲染上次成功的数据）。 */
@@ -551,22 +552,24 @@ test.describe("V51-013 多角色：会话过期", () => {
     );
     expect(validResponse.status()).toBe(201);
 
-    // 浏览器真实路径：把过期令牌放进会话存储，页面请求必须失败且不渲染数据。
+    // 浏览器真实路径：把过期令牌放进本地会话存储。
+    // V61-AUTH 之后，过期且无刷新令牌的会话会被登录闸门拦下——用户看到的是
+    // 登录页，而不是"能进页面但每个请求都失败"的坏状态。
     await actAs(page, env.ownerId);
     await page.goto("/projects");
     const expired = signJwt(claims);
     await page.evaluate((token) => {
-      sessionStorage.setItem("ddp.access_token", token);
+      localStorage.setItem("ddp.access_token", token);
     }, expired);
     await page.goto(
       `/collection/tasks/${env.taskA}?project_id=${env.projectA}`,
     );
-    await expect(page.getByText("加载失败")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("账号登录")).toBeVisible({ timeout: 30_000 });
     await expectAbsent(page, "可执行动作");
 
     // 清理令牌，避免影响后续（同 worker 内复用的浏览器上下文）。
     await page.evaluate(() => {
-      sessionStorage.removeItem("ddp.access_token");
+      localStorage.removeItem("ddp.access_token");
     });
   });
 });
