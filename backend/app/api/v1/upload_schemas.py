@@ -37,6 +37,11 @@ class UploadSessionCreate(BaseModel):
     format_hint: str | None = Field(default=None, pattern=_FORMAT_PATTERN)
     part_size_bytes: int | None = Field(default=None, gt=0)
     metadata: dict[str, object] = Field(default_factory=dict)
+    # V61-023：上传入口的许可声明与确认（见 application/ingestion/ports.py）。
+    license: str | None = Field(default=None, max_length=200)
+    access_condition: str | None = Field(default=None, max_length=32)
+    is_gated: bool = False
+    license_acknowledged: bool = False
 
 
 class UploadPartUrlRequest(BaseModel):

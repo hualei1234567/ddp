@@ -47,6 +47,10 @@ from app.application.ingestion.upload_support import (
     MAX_PART_NUMBER,
     command_body,
 )
+from app.domain.datasources.license_gate import (
+    LicenseGateDecision,
+    enforce_license_gate,
+)
 from app.domain.identity.models import ProjectScope
 from app.domain.ingestion.enums import (
     UploadSessionAction,
@@ -78,6 +82,33 @@ from app.domain.ingestion.validation import (
 )
 
 _RESOURCE_TYPE = "UPLOAD_SESSION"
+
+
+def _evaluate_upload_gate(command: CreateUploadSessionCommand) -> LicenseGateDecision:
+    """上传入口的许可门禁：只有**显式声明**了限制时才校验。
+
+    未声明任何许可信息时返回"放行"（``requires_acknowledgement=False``），
+    与门禁引入前的行为一致——避免把安全增强变成对所有客户端的破坏性变更。
+    """
+    declared = any(
+        (
+            (command.license or "").strip(),
+            (command.access_condition or "").strip(),
+            command.is_gated,
+        )
+    )
+    if not declared:
+        return LicenseGateDecision(
+            requires_acknowledgement=False,
+            reasons=(),
+            license="",
+        )
+    return enforce_license_gate(
+        license_name=command.license,
+        access_condition=command.access_condition,
+        is_gated=command.is_gated,
+        acknowledged=command.license_acknowledged,
+    )
 
 
 class UploadSessionUseCases:
@@ -164,6 +195,17 @@ class UploadSessionUseCases:
         if required_part_count(declared_size, self._policy.part_size_bytes) > MAX_PART_NUMBER:
             raise DomainValidationError("文件分片数量超过上限")
         expected_sha = normalize_sha256(command.expected_sha256, required=False)
+        # V61-023 上传入口许可门禁：在**发起分片上传之前**拦截，避免对象存储里
+        # 留下一个永远无法完成的 multipart 上传（会产生计费与清理负担）。
+        # 与数据源导入共用同一份领域规则（``domain/datasources/license_gate``），
+        # 不另写一套"上传专用"判定。
+        #
+        # **与数据源导入的语义差异（必须明确）**：数据源导入时许可来自已登记的
+        # 数据源，缺失即"未知"（按最严格处理）；上传是**用户直接提交文件**，
+        # 没有登记对象可查，"未声明"是常态而不是风险。因此这里只在调用方
+        # **主动声明**了许可/访问条件/门禁标记时才执行校验——否则要求每个
+        # 上传都先声明许可，等于把门禁变成对所有既有客户端的破坏性变更。
+        gate = _evaluate_upload_gate(command)
         self._validate_collection_refs(
             scope,
             command.collection_task_id,
@@ -218,6 +260,10 @@ class UploadSessionUseCases:
                 "declared_size_bytes": created.declared_size_bytes,
                 "declared_content_type": created.declared_content_type,
                 "part_size_bytes": created.part_size_bytes,
+                # 许可门禁留痕：确认了哪些限制、依据哪个许可。
+                "license": gate.license,
+                "license_acknowledged": command.license_acknowledged,
+                "license_gate_reasons": [reason.value for reason in gate.reasons],
             },
             event_type="ingestion.upload_session.created",
             event_payload={

@@ -345,6 +345,13 @@ class CreateUploadSessionCommand:
     format_hint: str | None = None
     part_size_bytes: int | None = None
     metadata: Mapping[str, object] = field(default_factory=dict)
+    #: V61-023：上传入口的许可确认。上传没有 data source 概念，因此许可与
+    #: 访问条件由**上传方声明**，服务端只负责"声明了就必须确认"的一致性约束。
+    #: 这是"防止无意识上传受限数据"，不是"验证声明为真"——后者需要数据源登记。
+    license: str | None = None
+    access_condition: str | None = None
+    is_gated: bool = False
+    license_acknowledged: bool = False
 
 
 @dataclass(frozen=True, slots=True)
