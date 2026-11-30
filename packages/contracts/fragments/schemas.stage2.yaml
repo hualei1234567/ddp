@@ -236,6 +236,13 @@ UploadSessionCreate:
     format_hint: {type: [string, "null"], enum: [MCAP, ROSBAG2, HDF5, MP4, PARQUET, CSV, JSON, ZIP, UNKNOWN, null]}
     part_size_bytes: {type: [integer, "null"], minimum: 1}
     metadata: {type: object, additionalProperties: true}
+    # V61-023 上传入口许可门禁。与数据源导入的语义差异：上传没有已登记对象，
+    # **未声明**是常态（放行）；只有显式声明了许可/访问条件/门禁标记时才校验，
+    # 未确认则 422。确认事实写入审计 details（license_gate_reasons）。
+    license: {type: [string, "null"], maxLength: 200}
+    access_condition: {type: [string, "null"], maxLength: 32}
+    is_gated: {type: boolean, default: false}
+    license_acknowledged: {type: boolean, default: false}
 UploadPartUrlRequest:
   type: object
   additionalProperties: false
