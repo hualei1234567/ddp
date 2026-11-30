@@ -72,6 +72,53 @@ TokenCostLedger:
       format: date-time
       description: 快照生成时间（UTC，带时区）
 
+TokenBudgetConfigInput:
+  type: object
+  additionalProperties: false
+  description: |
+    预算配置请求体。所有上限可空（`null` = 该维度不设预算，**不是 0**）。
+    `PUT` 是整体替换：未提供的字段按 `null` 处理。
+  properties:
+    daily_tokens: {type: [integer, "null"], minimum: 1}
+    monthly_tokens: {type: [integer, "null"], minimum: 1}
+    total_tokens: {type: [integer, "null"], minimum: 1}
+    monthly_cost_usd:
+      type: [string, "null"]
+      pattern: "^[0-9]+(\\.[0-9]+)?$"
+      description: 月度成本上限（USD 十进制字符串）；用字符串避免双精度丢精度
+    total_cost_usd:
+      type: [string, "null"]
+      pattern: "^[0-9]+(\\.[0-9]+)?$"
+    warning_ratio: {type: [number, "null"], exclusiveMinimum: 0, maximum: 1}
+    alert_enabled: {type: boolean, default: true}
+
+TokenBudgetConfig:
+  type: object
+  additionalProperties: false
+  required:
+    - project_id
+    - daily_tokens
+    - monthly_tokens
+    - total_tokens
+    - monthly_cost_usd
+    - total_cost_usd
+    - warning_ratio
+    - alert_enabled
+    - version
+  properties:
+    project_id: {type: string, format: uuid}
+    daily_tokens: {type: [integer, "null"]}
+    monthly_tokens: {type: [integer, "null"]}
+    total_tokens: {type: [integer, "null"]}
+    monthly_cost_usd: {type: [string, "null"]}
+    total_cost_usd: {type: [string, "null"]}
+    warning_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+    alert_enabled: {type: boolean}
+    version:
+      type: integer
+      minimum: 1
+      description: 乐观锁版本；更新时必须通过 `If-Match` 回传
+
 TokenBudgetEvaluation:
   type: object
   required: [status, policy, dimensions, breached_dimensions, warning_dimensions]
