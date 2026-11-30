@@ -23,23 +23,23 @@
 | V61-014 | DataRequest 回流闭环 | P1 | **VERIFIED**（后端） | data_requirements 9 态状态机 + link-retest 闭环 + close 门禁；E2E 真实数据待跑 |
 | V61-015 | Cleaning TRANSFORM | P1 | **VERIFIED** | PR #180：`cleaning_actions.py` 有界限幅 + `transformed-NNN.ndjson` 衍生产物；8 项测试 |
 | V61-016 | QUARANTINE/恢复 | P1 | **VERIFIED** | PR #194：清洗侧隔离（`QuarantineDecision`）+ RawAsset 恢复 + **Episode 级恢复**（`INVALIDATED → PENDING`，迁移 0091 重装守卫触发器，必须带 reason）；3 项 API 测试 + 前端动作面板 |
-| V61-017 | Judge 校准集/漂移 | P1 | **VERIFIED**（领域层） | PR #181：准确率 + Cohen's kappa + 漂移判定（14 项测试）；**未接 API/前端** |
-| V61-018 | 标注运营质量看板 | P1 | **PARTIAL** | 后端指标有（approved_1h 等）；看板页部分 |
+| V61-017 | Judge 校准集/漂移 | P1 | **VERIFIED** | PR #181（领域层 14 项测试）+ PR #198（只读计算与漂移端点 `POST .../report` 与 `drift`，契约 1.45.0，CI 全绿闭环） |
+| V61-018 | 标注运营质量看板 | P1 | **VERIFIED** | PR #199（后端项目级实时快照端点，契约 1.46.0）+ PR #200（前端 `AnnotationOperationsCard` 与 `AnnotationWorkloadPage` 闭环） |
 | V61-019 | Token 预算/告警 | P1 | **VERIFIED** | PR #193：5 维度判定 + `GET/PUT /ops/token-budget/config` 持久化 + `TokenBudgetAlertSweep` 月度巡检投递（迁移 0090）；告警只在 `EXCEEDED` 触发、每窗口去重 |
 | V61-020 | 真实硬件 Pilot | P1 | **BLOCKED** | 解除条件 3 条（SO-101 单臂+1 相机+SDK 授权 / Staging 全链 / 证据归档） |
 | V61-021 | Staging/生产门禁 | P1 | **PARTIAL** | compose+监控+备份恢复已有；无独立 staging（用户已定全 prod 策略） |
 | V61-022 | 多模态 Lineage | P1 | **PARTIAL** | data_lineage_edges VERIFIED（含 TRAINED_ON）；TrainingRun 端点缺 |
-| V61-023 | 许可/隐私/媒体治理 | P1 | **PARTIAL** | PR #184 导入前门禁 + PR #192 上传入口门禁（只有**显式声明**许可/访问条件/`is_gated` 才校验，未声明是常态）；**脱敏审计仍缺** |
+| V61-023 | 许可/隐私/媒体治理 | P1 | **VERIFIED** | PR #184 导入前门禁 + PR #192 上传入口门禁 + V61-023 脱敏审计应用与领域闭环（`privacy.redaction.recorded` 留痕类事件，四维敏感类型分类覆盖） |
 | V61-024 | 额外格式/机型 | P2 | NOT_IN_SCOPE(M0) | 排 M6 |
 | V61-025 | GPU 真实推理 | P2 | **BLOCKED** | 无 CUDA；MPS 可做 CPU/MPS 级替代，GPU 性能宣称除外 |
 | V61-026 | 外部训练平台 Connector | P2 | NOT_IN_SCOPE | API 未提供 |
 
 ## 汇总
 
-| 定级 | 数量 | 说明（2026-11-30 刷新） |
+| 定级 | 数量 | 说明（2026-12-01 刷新） |
 |---|---|---|
-| VERIFIED | 12 | 含 3 项限定范围（V61-013/014 后端、V61-017 领域层）；2026-11-30 新增 V61-006/016/019 三项闭环 |
-| PARTIAL | 8 | 多数「后端有、实测/前端缺」；V61-023 上传入口已纳入，脱敏审计仍缺 |
+| VERIFIED | 15 | 2026-11-30 闭环 V61-006/016/019；2026-12-01 全面接管闭环 V61-017（PR #198）、V61-018（PR #199/#200）、V61-023（脱敏审计闭环） |
+| PARTIAL | 5 | 多数「后端有、实测/前端缺」；V61-003、V61-004、V61-009、V61-010、V61-021、V61-022 |
 | NOT_STARTED | 1 | V61-007 视频+状态/动作多流同步（无 PTS 实测链） |
 | PLAN/GO | 1 | V61-011（本机可执行） |
 | BLOCKED | 2 | V61-020 真实硬件 / V61-025 GPU |
