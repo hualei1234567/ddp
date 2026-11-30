@@ -108,14 +108,29 @@ export function hasApiBaseOverride(): boolean {
  * 启动时拉取运行时配置。失败不阻塞启动：
  * 网络/代理异常时退回缓存值或构建期地址，页面至少还能显示登录页。
  */
-export async function bootstrapApiBase(): Promise<void> {
+export interface BootstrapOptions {
+  /** 测试用：在 dev 构建下也走真实解析（生产路径）。 */
+  allowInDev?: boolean;
+}
+
+export async function bootstrapApiBase(options: BootstrapOptions = {}): Promise<void> {
   if (hasApiBaseOverride()) {
     return;
+  }
+  // 先用上次成功解析的地址（stale-while-revalidate）：GitHub raw 有约 5 分钟
+  // CDN 缓存，若每次都等网络往返，弱网下首屏会被拖住；缓存命中时立刻可用，
+  // 下面的网络请求成功后再覆盖。
+  const cached = normalizeApiBase(readRaw(CACHE_KEY));
+  if (cached) {
+    resolvedBase = cached;
   }
   // 本地开发与 E2E 本地栈必须用同源相对路径（vite 代理转发到本地后端）。
   // 若在这里读公网运行时常量，本地栈会把请求打到公网生产后端——身份与密钥
   // 都不匹配，表现为"页面一直停在登录页"（本地 E2E 实测踩到过）。
-  if (import.meta.env.DEV || import.meta.env.VITE_DISABLE_RUNTIME_CONFIG === "1") {
+  if (
+    !options.allowInDev &&
+    (import.meta.env.DEV || import.meta.env.VITE_DISABLE_RUNTIME_CONFIG === "1")
+  ) {
     return;
   }
   const controller =
@@ -146,9 +161,12 @@ export async function bootstrapApiBase(): Promise<void> {
       writeRaw(CACHE_KEY, candidate);
     }
   } catch {
-    const cached = normalizeApiBase(readRaw(CACHE_KEY));
-    if (cached) {
-      resolvedBase = cached;
+    // 网络/代理异常：保留已解析的缓存值（上面可能已设置），不要清空。
+    if (resolvedBase === null) {
+      const fallback = normalizeApiBase(readRaw(CACHE_KEY));
+      if (fallback) {
+        resolvedBase = fallback;
+      }
     }
   } finally {
     if (timer !== null) {

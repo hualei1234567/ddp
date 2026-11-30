@@ -32,6 +32,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from ddp_data.canonical.image_observation import (
+    FrameLocator,
+    observation_to_record,
+    project_stream_observations,
+)
 from ddp_data.lerobot.export_writer import (
     EPISODES_PER_CHUNK,
     LEROBOT_CODEBASE_VERSION,
@@ -50,6 +55,9 @@ JSON_CONTENT_TYPE = "application/json"
 NDJSON_CONTENT_TYPE = "application/x-ndjson"
 
 MEDIA_INDEX_PATH = "meta/media.jsonl"
+#: V61-006：逐帧图像观测（Canonical Observation 落盘形态）。
+#: 只有存在可投影帧时才产出；没有帧索引的数据集不会凭空多出一个空文件。
+OBSERVATION_INDEX_PATH = "meta/observations.jsonl"
 #: DDP 自有训练表迁至 ``ddp/episodes.jsonl``，净化 ``data/`` 目录使其仅含
 #: LeRobot parquet 数据文件（保证 ``LeRobotDataset(..., episodes=None)`` 可直接加载）。
 EPISODE_DATA_PATH = "ddp/episodes.jsonl"
@@ -186,6 +194,10 @@ class EpisodeExportSource:
     media: tuple[EpisodeMediaRef, ...] = ()
     annotation_submission_id: UUID | None = None
     annotation_version: int | None = None
+    #: V61-006：该 Episode 关联视频资产的逐帧索引（未接线时为空元组）。
+    #: 空元组表示"没有帧索引"，**不**表示"有帧但全被跳过"——后者会体现在
+    #: 产物的 ``skipped_frames`` 里。
+    frames: tuple[FrameLocator, ...] = ()
 
     def __post_init__(self) -> None:
         if self.duration_ns is not None and self.duration_ns < 0:
@@ -197,6 +209,7 @@ class EpisodeExportSource:
             normalized.append(dict(plain(label)))
         object.__setattr__(self, "labels", tuple(normalized))
         object.__setattr__(self, "media", tuple(self.media))
+        object.__setattr__(self, "frames", tuple(self.frames))
 
 
 def _label_values(
@@ -294,6 +307,44 @@ def _media_index(
             )
             keys.setdefault(item.episode_id, []).append(ref.object_key)
     return rows, {episode_id: tuple(dict.fromkeys(values)) for episode_id, values in keys.items()}
+
+
+def _observation_index(
+    ordered: Sequence[DatasetItem],
+    sources: Mapping[UUID, EpisodeExportSource],
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """生成逐帧图像观测行与"被跳过的帧"清单。
+
+    - 只投影数据集条目冻结的 ``raw_asset_ids`` 内的帧：条目是导出范围的
+      权威，Episode 上后加的关联不得混进已冻结版本（与媒体索引同一口径）；
+    - 缺时间戳的帧不伪造观测，进入 ``skipped`` 并如实上报，避免"数量少了
+      却不知道为什么"；
+    - 排序由 ``project_stream_observations`` 保证（``stream_id`` + ``frame_index``），
+      相同输入必然得到相同产物 Hash。
+    """
+    rows: list[dict[str, object]] = []
+    skipped: list[dict[str, object]] = []
+    for item in ordered:
+        source = sources.get(item.episode_id)
+        if source is None or not source.frames:
+            continue
+        # FrameLocator.asset_id 是字符串（领域层不依赖 UUID 类型），
+        # 与条目里的 UUID 比较前统一成字符串，否则永远匹配不到。
+        permitted = frozenset(str(asset_id) for asset_id in item.raw_asset_ids)
+        frames = tuple(frame for frame in source.frames if frame.asset_id in permitted)
+        if not frames:
+            continue
+        projection = project_stream_observations(frames, episode_key=str(item.episode_id))
+        rows.extend(observation_to_record(observation) for observation in projection.observations)
+        skipped.extend(
+            {
+                "episode_id": str(item.episode_id),
+                "stream_id": stream_id,
+                "frame_index": frame_index,
+            }
+            for stream_id, frame_index in projection.skipped_frames
+        )
+    return rows, skipped
 
 
 def _jsonl_bytes(rows: Iterable[Mapping[str, object]]) -> bytes:
@@ -401,6 +452,7 @@ def build_export_artifacts(
     source_map = {source.episode_id: source for source in sources}
     episode_refs = tuple(item.episode_id for item in ordered)
     media_rows, media_keys = _media_index(ordered, source_map)
+    observation_rows, observation_skips = _observation_index(ordered, source_map)
     split_members: dict[str, list[str]] = {"train": [], "validation": [], "test": []}
     for item in ordered:
         split = item.split.value if hasattr(item.split, "value") else str(item.split)
@@ -423,7 +475,11 @@ def build_export_artifacts(
         },
         "total_duration_ns": version.total_duration_ns,
         "canonicalization": "RFC8785_JCS",
-        "frame_level_mapping": False,
+        # V61-006：有可投影帧时才是 True；没有帧索引的数据集如实为 False，
+        # 不用"格式支持"冒充"这份产物真的含帧级观测"。
+        "frame_level_mapping": bool(observation_rows),
+        "observation_count": len(observation_rows),
+        "observation_skipped_frames": observation_skips,
         "verification_status": verification_status,
         "media_index_path": MEDIA_INDEX_PATH,
         "episode_data_path": EPISODE_DATA_PATH,
@@ -526,7 +582,8 @@ def build_export_artifacts(
         "exporter_version": job.exporter_version,
         "mapping_version": job.mapping_version,
         "config_sha256": job.config_sha256,
-        "frame_level_mapping": False,
+        "frame_level_mapping": bool(observation_rows),
+        "observation_count": len(observation_rows),
         "verification_status": verification_status,
         "created_at": created_at.isoformat(),
     }
@@ -575,6 +632,16 @@ def build_export_artifacts(
             episode_refs=episode_refs,
         ),
     ]
+
+    if observation_rows:
+        artifacts.append(
+            ExportArtifactSpec(
+                path=OBSERVATION_INDEX_PATH,
+                data=_jsonl_bytes(observation_rows),
+                content_type=NDJSON_CONTENT_TYPE,
+                episode_refs=episode_refs,
+            )
+        )
 
     # V31-042 切片 3：LE_ROBOT 产物升级为 v2.1 结构合规 —— 在既有 DDP 自有
     # 产物**之上**追加 LeRobot 必需文件（tasks/stats/episode parquet）。

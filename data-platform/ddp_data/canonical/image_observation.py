@@ -214,6 +214,51 @@ def project_frame_observation(
     return Observation(**values)  # type: ignore[arg-type]
 
 
+def observation_to_record(observation: Observation) -> dict[str, object]:
+    """把 ``Observation`` 转成可 JSON 化的普通字典（导出用）。
+
+    为什么不直接 ``asdict``：``Observation`` 的 ``shape`` 是 tuple、
+    ``missing_fields`` 是 tuple，``asdict`` 不会把 tuple 转成 list；
+    而导出产物必须与 ``canonical_json`` 的 list 口径一致，否则同一份数据在
+    「内存对象」与「落盘 JSON」两侧的 Hash 会不同（MEM-INC-008 同族）。
+    """
+    return {
+        "observation_id": observation.observation_id,
+        "episode_key": observation.episode_key,
+        "observation_type": observation.observation_type,
+        "stream_id": observation.stream_id,
+        "sensor_id": observation.sensor_id,
+        "frame_index": observation.frame_index,
+        "timestamp_ns": observation.timestamp_ns,
+        "source_time_ns": observation.source_time_ns,
+        "sequence": observation.sequence,
+        "frame_id": observation.frame_id,
+        "calibration_id": observation.calibration_id,
+        "calibration_version": observation.calibration_version,
+        "unit": observation.unit,
+        "quantity_kind": observation.quantity_kind,
+        "shape": list(observation.shape) if observation.shape is not None else None,
+        "dtype": observation.dtype,
+        "encoding": observation.encoding,
+        "payload_ref": observation.payload_ref,
+        "checksum": observation.checksum,
+        "valid": observation.valid,
+        "invalid_reason": observation.invalid_reason,
+        "quality_flags": (
+            list(observation.quality_flags) if observation.quality_flags is not None else None
+        ),
+        "timestamp_raw_ns": observation.timestamp_raw_ns,
+        "timestamp_normalized_ns": observation.timestamp_normalized_ns,
+        "validity": observation.validity,
+        "parser_version": observation.parser_version,
+        "source_index": observation.source_index,
+        "source_offset": observation.source_offset,
+        "transform_provenance": observation.transform_provenance,
+        "schema_version": observation.schema_version,
+        "missing_fields": list(observation.missing_fields),
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class StreamObservationProjection:
     """批量投影结果：可投影的观测 + 因缺时间戳被跳过的帧号。
@@ -276,6 +321,7 @@ __all__ = [
     "FrameLocator",
     "FrameNotProjectableError",
     "StreamObservationProjection",
+    "observation_to_record",
     "project_frame_observation",
     "project_stream_observations",
 ]
