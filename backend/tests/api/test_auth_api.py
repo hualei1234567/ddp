@@ -35,6 +35,9 @@ _BASE_SETTINGS = Settings(
     jwt_issuer=JWT_ISSUER,
     jwt_audience=JWT_AUDIENCE,
     auth_allow_registration=False,
+    # 显式清空：宿主机 .env 里可能配置了引导令牌（生产部署需要），
+    # 测试必须与宿主环境隔离，否则"首次初始化"用例会被意外要求令牌。
+    auth_bootstrap_token="",
 )
 _STRONG_PASSWORD = "正确的长密码-2026"
 
@@ -445,3 +448,54 @@ def test_unknown_user_me_is_404(auth_db: sessionmaker[Session]) -> None:
     client = _client(auth_db, principal=Principal(user_id=uuid4()))
     response = client.get("/api/v1/me")
     assert response.status_code == 404
+
+
+def test_demoting_admin_revokes_their_refresh_tokens(
+    auth_db: sessionmaker[Session],
+) -> None:
+    """风险闭环：管理员被降权后，其刷新令牌必须立即失效。
+
+    授权判定读令牌声明（与 ``/me`` 同源），所以**已经签发**的访问令牌在到期前
+    仍然有效——这是有意的取舍（每请求查一次库换 60 分钟一致性）。但刷新令牌
+    必须立刻吊销：否则被降权的人可以无限续期，权限变更永远不生效。
+    """
+    client = _client(auth_db)
+    admin = _register_bootstrap(client)
+    admin_headers = _bearer(admin["access_token"])
+
+    # 另建一个管理员，避免触发"必须保留一个管理员"的兜底。
+    second = client.post(
+        "/api/v1/users",
+        json={
+            "email": "second-admin@ddp.local",
+            "password": _STRONG_PASSWORD,
+            "display_name": "第二管理员",
+            "platform_role": "admin",
+        },
+        headers=admin_headers,
+    )
+    assert second.status_code == 201, second.text
+    second_id = second.json()["user_id"]
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "second-admin@ddp.local", "password": _STRONG_PASSWORD},
+    )
+    assert login.status_code == 200, login.text
+    second_refresh = login.json()["refresh_token"]
+
+    demoted = client.patch(
+        f"/api/v1/users/{second_id}",
+        json={"platform_role": "member"},
+        headers={**admin_headers, "If-Match": '"1"'},
+    )
+    assert demoted.status_code == 200, demoted.text
+    assert demoted.json()["platform_role"] == "member"
+
+    # 刷新令牌已被吊销：续期必须失败，且是 401 而不是 500。
+    refreshed = client.post("/api/v1/auth/refresh", json={"refresh_token": second_refresh})
+    assert refreshed.status_code == 401
+    assert refreshed.json()["error"]["code"] in {
+        "refresh_token_invalid",
+        "refresh_token_reused",
+    }

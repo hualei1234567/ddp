@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 52 张卡片**：DRAFT 0 / ACTIVE 52 / SUPERSEDED 0 / DEPRECATED 0
+**总计 53 张卡片**：DRAFT 0 / ACTIVE 53 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 52 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 53 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（39）
+## INC · 事故与缺陷复盘（40）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -75,6 +75,7 @@
 | [MEM-INC-037](incidents/MEM-INC-037-orm-insert-breaks-old-revision-tests.md) | ORM 新增可空列会打爆旧版本迁移测试 | ACTIVE | 1 | `ORM`, `alembic`, `sqlalchemy`, `迁移测试` |
 | [MEM-INC-038](incidents/MEM-INC-038-revoke-then-raise-needs-commit.md) | "先吊销再抛错"必须显式 commit，否则回滚等于没做 | ACTIVE | 1 | `事务`, `刷新令牌`, `安全`, `认证` |
 | [MEM-INC-039](incidents/MEM-INC-039-me-shape-drift-breaks-login-gate.md) | `/me` 少一个字段就让登录闸门判定「未登录」 | ACTIVE | 1 | `auth`, `contract-drift`, `e2e`, `frontend-parser` |
+| [MEM-INC-040](incidents/MEM-INC-040-export-frame-asset-id-type-mismatch.md) | 领域层 `FrameLocator.asset_id` 是字符串，与条目里的 UUID 比较永远不相等 | ACTIVE | 1 | `domain-boundary`, `export`, `silent-failure`, `type-mismatch`, `uuid` |
 
 ## CHG · 变更记录（4）
 
@@ -177,6 +178,7 @@
 - `deserialization`：MEM-INC-014
 - `dialect`：MEM-INC-013
 - `dispatch`：MEM-INC-003
+- `domain-boundary`：MEM-INC-040
 - `domain-invariant`：MEM-INC-022
 - `down-revision`：MEM-INC-018
 - `dpo`：MEM-DEC-002
@@ -186,7 +188,7 @@
 - `edge-agent`：MEM-INC-031
 - `enum`：MEM-DEC-001, MEM-INC-012
 - `env-state`：MEM-CHG-002
-- `export`：MEM-CHG-002
+- `export`：MEM-CHG-002, MEM-INC-040
 - `fake-drift`：MEM-INC-031
 - `false-failure`：MEM-INC-034
 - `false-positive`：MEM-SOP-004
@@ -303,7 +305,7 @@
 - `session`：MEM-INC-006
 - `sha256`：MEM-INC-004, MEM-SOP-001
 - `shape`：MEM-INC-010
-- `silent-failure`：MEM-INC-002
+- `silent-failure`：MEM-INC-002, MEM-INC-040
 - `silent-loss`：MEM-INC-035
 - `silent-skip`：MEM-INC-033
 - `single-point`：MEM-INC-015
@@ -337,10 +339,12 @@
 - `training-ready`：MEM-REQ-001
 - `trigger-rename`：MEM-INC-020
 - `type-coercion`：MEM-INC-021
+- `type-mismatch`：MEM-INC-040
 - `unique-constraint`：MEM-INC-023
 - `unique-index`：MEM-INC-001
 - `unmerged-asset`：MEM-INC-036
 - `url-guard`：MEM-INC-028
+- `uuid`：MEM-INC-040
 - `v1.1`：MEM-INC-014
 - `v21`：MEM-CHG-002
 - `verification`：MEM-INC-036
