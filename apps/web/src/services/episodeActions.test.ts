@@ -70,6 +70,18 @@ describe("Episode 动作请求体", () => {
       buildEpisodeActionInput("complete", EMPTY_EPISODE_ACTION_FORM).input,
     ).toEqual({ reason: null });
   });
+
+  it("recover 必须填写原因（V61-016：恢复要可追溯）", () => {
+    expect(
+      buildEpisodeActionInput("recover", EMPTY_EPISODE_ACTION_FORM).error,
+    ).toContain("原因");
+    expect(
+      buildEpisodeActionInput("recover", {
+        ...EMPTY_EPISODE_ACTION_FORM,
+        reason: "  问题已修复  ",
+      }).input,
+    ).toEqual({ reason: "问题已修复" });
+  });
 });
 
 describe("Episode 写失败提示", () => {

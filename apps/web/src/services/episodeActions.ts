@@ -26,6 +26,11 @@ export const EPISODE_ACTION_OPTIONS: EpisodeActionOption[] = [
   { action: "complete", label: "完成", hint: "服务端校验终态条件。" },
   { action: "archive", label: "归档", hint: "COMPLETED 之后的生命周期终点；历史与血缘保留，不再出现在活跃列表。" },
   { action: "invalidate", label: "标记失效", hint: "失效不删除历史，需填写原因。" },
+  {
+    action: "recover",
+    label: "从隔离恢复",
+    hint: "仅 INVALIDATED 可用；恢复后回到 PENDING 重新走流水线，必须填写原因。",
+  },
 ];
 
 export const QUALITY_STATUS_OPTIONS = EPISODE_QUALITY_STATUS_VALUES.filter(
@@ -128,6 +133,12 @@ export function buildEpisodeActionInput(
       input: { reason, quality_status: values.qualityStatus },
       error: null,
     };
+  }
+
+  // V61-016：恢复必须可解释——服务端会 422 拒绝空原因，前端先拦下，
+  // 避免用户填完表单才收到「请求未通过服务端校验」。
+  if (action === "recover" && reason === null) {
+    return { input: null, error: "从隔离恢复必须填写原因（服务端写入审计）。" };
   }
 
   return { input: { reason }, error: null };
