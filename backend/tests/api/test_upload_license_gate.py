@@ -9,9 +9,24 @@
 
 from __future__ import annotations
 
+import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
 from tests.api.conftest import ApiIds, make_client
+from tests.fakes_s3 import FakeMultipartStorage
+
+
+@pytest.fixture()
+def client(api_db: tuple[sessionmaker[Session], ApiIds]) -> TestClient:
+    """带对象存储替身的客户端。
+
+    创建上传会话会真的去 S3 建 multipart——不注入替身时测试会打到真实
+    对象存储，在 CI 里表现为 ``503 object_storage_unavailable``。
+    本用例只关心许可门禁，与存储实现无关。
+    """
+    factory, ids = api_db
+    return make_client(factory, ids.editor_a, object_storage=FakeMultipartStorage())
 
 
 def _url(project_id) -> str:
@@ -38,21 +53,20 @@ def _create(client, project_id, *, key: str = "upload-gate-key", **overrides):
 
 
 def test_undeclared_license_is_allowed(
+    client: TestClient,
     api_db: tuple[sessionmaker[Session], ApiIds],
 ) -> None:
     """未声明任何许可信息：放行（与门禁引入前行为一致）。"""
-    factory, ids = api_db
-    response = _create(
-        make_client(factory, ids.editor_a), ids.project_a, key="upload-gate-undeclared"
-    )
+    _, ids = api_db
+    response = _create(client, ids.project_a, key="upload-gate-undeclared")
     assert response.status_code == 201, response.text
 
 
 def test_gated_source_requires_acknowledgement(
+    client: TestClient,
     api_db: tuple[sessionmaker[Session], ApiIds],
 ) -> None:
-    factory, ids = api_db
-    client = make_client(factory, ids.editor_a)
+    _, ids = api_db
 
     blocked = _create(
         client,
@@ -78,10 +92,10 @@ def test_gated_source_requires_acknowledgement(
 
 
 def test_private_access_requires_acknowledgement(
+    client: TestClient,
     api_db: tuple[sessionmaker[Session], ApiIds],
 ) -> None:
-    factory, ids = api_db
-    client = make_client(factory, ids.editor_a)
+    _, ids = api_db
     assert (
         _create(client, ids.project_a, license="MIT", access_condition="PRIVATE").status_code == 422
     )
@@ -99,11 +113,12 @@ def test_private_access_requires_acknowledgement(
 
 
 def test_permissive_public_license_passes_without_acknowledgement(
+    client: TestClient,
     api_db: tuple[sessionmaker[Session], ApiIds],
 ) -> None:
-    factory, ids = api_db
+    _, ids = api_db
     response = _create(
-        make_client(factory, ids.editor_a),
+        client,
         ids.project_a,
         key="upload-gate-permissive",
         license="Apache-2.0",
@@ -113,11 +128,11 @@ def test_permissive_public_license_passes_without_acknowledgement(
 
 
 def test_is_gated_flag_alone_triggers_gate(
+    client: TestClient,
     api_db: tuple[sessionmaker[Session], ApiIds],
 ) -> None:
     """即使许可宽松，``is_gated=True`` 也必须确认——访问条件与许可是两个维度。"""
-    factory, ids = api_db
-    client = make_client(factory, ids.editor_a)
+    _, ids = api_db
     assert (
         _create(
             client, ids.project_a, license="MIT", access_condition="PUBLIC", is_gated=True
@@ -127,10 +142,10 @@ def test_is_gated_flag_alone_triggers_gate(
 
 
 def test_unknown_license_requires_acknowledgement(
+    client: TestClient,
     api_db: tuple[sessionmaker[Session], ApiIds],
 ) -> None:
-    factory, ids = api_db
-    client = make_client(factory, ids.editor_a)
+    _, ids = api_db
     # 声明了访问条件但许可为空：按"未知许可"处理，不因宽松访问条件而放行。
     assert (
         _create(
