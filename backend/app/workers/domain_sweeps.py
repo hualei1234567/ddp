@@ -47,6 +47,7 @@ from app.application.annotation.overdue_alerts import AnnotationOverdueAlertSwee
 from app.application.collection.data_check import CollectionDataCheckUseCases
 from app.application.datasets.ports import ValiditySourceProbe
 from app.application.datasets.validity import DatasetValiditySweep
+from app.application.ops.token_budget_alerts import TokenBudgetAlertSweep
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.domain.identity.models import ProjectScope
@@ -79,6 +80,7 @@ from app.infrastructure.repositories.datasources import (
     SqlMediaAssetRepository,
 )
 from app.infrastructure.repositories.projects import SqlProjectMemberRepository
+from app.infrastructure.repositories.token_budget import SqlProjectTokenBudgetRepository
 from app.infrastructure.storage.source_probe import S3SourceProbe
 
 logger = logging.getLogger("ddp.worker.domain_sweeps")
@@ -232,6 +234,26 @@ class DomainSweepWorker:
         logger.info("数据集版本有效性巡检完成", extra={"validity_changed": len(outcomes)})
         return len(outcomes)
 
+    # ---- Token 预算告警 ----
+    def alert_token_budgets(self, *, now: datetime | None = None) -> int:
+        """对开启告警的项目评估月度预算，超限时投递一次留痕（V61-019）。
+
+        为什么必须有这个触发点：预算配置已经持久化，但**没有任何调度在
+        评估它**——没人查询就永远发现不了超限，配置等于装饰。去重、失败
+        隔离与批量上限都在用例内完成，本方法只负责装配。
+        """
+        moment = now or datetime.now(UTC)
+        with self._factory() as session:
+            sweep = TokenBudgetAlertSweep(
+                budgets=SqlProjectTokenBudgetRepository(session),
+                audit=SqlCollectionAuditRepository(session),
+                outbox=SqlCollectionOutboxRepository(session),
+                uow=session,
+                session=session,
+            )
+            result = sweep.run_once(limit=self._batch_limit, now=moment)
+        return result.emitted
+
     def sweep_once(self, *, now: datetime | None = None) -> dict[str, int]:
         moment = now or datetime.now(UTC)
         result = {
@@ -239,6 +261,7 @@ class DomainSweepWorker:
             "overdue_annotation_tasks": 0,
             "checked_collection_tasks": 0,
             "stale_dataset_versions": 0,
+            "token_budget_alerts": 0,
         }
         # 各类巡检互相独立：一类失败不阻止另一类（失败会在下一轮重试）。
         try:
@@ -261,6 +284,10 @@ class DomainSweepWorker:
             result["stale_dataset_versions"] = self.check_dataset_validity(now=moment)
         except Exception:  # noqa: BLE001
             logger.exception("数据集版本有效性巡检失败，下一轮重试")
+        try:
+            result["token_budget_alerts"] = self.alert_token_budgets(now=moment)
+        except Exception:  # noqa: BLE001
+            logger.exception("Token 预算告警巡检失败，下一轮重试")
         return result
 
     def run(self, *, stop_event: threading.Event, interval_seconds: float) -> None:
