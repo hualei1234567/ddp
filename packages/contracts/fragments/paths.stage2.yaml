@@ -531,7 +531,17 @@ episodeActions:
   post:
     operationId: actOnEpisode
     tags: [episodes]
-    summary: Episode 状态动作（ready/quality-check/quality-result/accept/reject/complete/invalidate）
+    summary: Episode 状态动作（ready/quality-check/quality-result/accept/reject/complete/archive/invalidate/recover）
+    description: |
+      按 `action` 驱动 Episode 状态机。`invalidate` 与 `recover` 成对出现：
+      隔离**可逆**，否则一次误判会让数据永久不可用。
+
+      - `invalidate`：任意非终态 → `INVALIDATED`，必须带 `reason`；
+      - `recover`：`INVALIDATED` → `PENDING`，必须带 `reason`，同时清空
+        `failure_reason` 并把 `quality_status` 重置为 `NOT_CHECKED`
+        （旧质控结论已随隔离失效，不得沿用）。
+
+      其余动作见 `EpisodeStatus` 状态机；非法迁移返回 409。
     parameters:
       - $ref: "../openapi.yaml#/components/parameters/IfMatch"
       - $ref: "../openapi.yaml#/components/parameters/RequiredIdempotencyKey"

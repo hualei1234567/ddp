@@ -83,6 +83,9 @@ INGESTION_EPISODE_ACTION_EVENTS: dict[str, str] = {
     "complete": "ingestion.episode.complete",
     "archive": "ingestion.episode.archive",
     "invalidate": "ingestion.episode.invalidate",
+    # V61-016：隔离恢复必须留痕——"谁在什么时候把一条失效数据放回流水线"
+    # 是审计要能回答的问题。
+    "recover": "ingestion.episode.recover",
 }
 
 
@@ -621,6 +624,10 @@ class EpisodeService:
             updated = episode.archive(now)
         elif action == "invalidate":
             updated = episode.invalidate(reason=_required(command.reason, "reason"), now=now)
+        elif action == "recover":
+            # V61-016：从隔离恢复。必须带原因——恢复意味着"确认问题已处理"，
+            # 没有原因的恢复让审计无法回答"当初为什么失效、凭什么现在可以了"。
+            updated = episode.recover(reason=_required(command.reason, "reason"), now=now)
         else:
             raise DomainValidationError("未知 Episode 动作")
         saved = self._episodes.save(scope, updated, expected_version=episode.version)

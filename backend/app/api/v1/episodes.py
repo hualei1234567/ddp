@@ -49,6 +49,8 @@ EpisodeAction = Literal[
     "complete",
     "archive",
     "invalidate",
+    # V61-016：从隔离恢复（INVALIDATED → PENDING），必须带 reason。
+    "recover",
 ]
 
 # 对外动作名 → 应用层具名动作；映射本身定义在 DTO 层，响应里的
