@@ -19,10 +19,11 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import DbSession, get_owner_scope
+from app.api.v1.preconditions import optional_expected_version
 from app.application.ops.token_ledger import (
     evaluate_project_token_budget,
     read_cost_ledger,
@@ -30,6 +31,7 @@ from app.application.ops.token_ledger import (
 from app.domain.annotation.errors import DomainValidationError
 from app.domain.annotation.token_budget import TokenBudgetPolicy
 from app.domain.identity.models import ProjectScope
+from app.infrastructure.repositories.token_budget import SqlProjectTokenBudgetRepository
 
 router = APIRouter(tags=["ops"], prefix="/projects/{project_id}/ops")
 
@@ -202,6 +204,124 @@ def get_token_budget_evaluation(
         ],
         breached_dimensions=payload["breached_dimensions"],  # type: ignore[arg-type]
         warning_dimensions=payload["warning_dimensions"],  # type: ignore[arg-type]
+    )
+
+
+# --------------------------------------------------------------------------
+# V61-019：预算配置（可写）
+# --------------------------------------------------------------------------
+
+
+class TokenBudgetConfigIn(BaseModel):
+    """预算配置请求体；所有上限可空（``null`` = 该维度不设预算）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    daily_tokens: int | None = Field(default=None, gt=0)
+    monthly_tokens: int | None = Field(default=None, gt=0)
+    total_tokens: int | None = Field(default=None, gt=0)
+    monthly_cost_usd: str | None = None
+    total_cost_usd: str | None = None
+    warning_ratio: float | None = Field(default=None, gt=0, le=1)
+    alert_enabled: bool = True
+
+
+class TokenBudgetConfigOut(BaseModel):
+    project_id: str
+    daily_tokens: int | None
+    monthly_tokens: int | None
+    total_tokens: int | None
+    monthly_cost_usd: str | None
+    total_cost_usd: str | None
+    warning_ratio: float
+    alert_enabled: bool
+    version: int
+
+
+@router.get(
+    "/token-budget/config",
+    response_model=TokenBudgetConfigOut,
+    summary="读取项目 Token 预算配置",
+)
+def get_token_budget_config(scope: OwnerScope, session: DbSession) -> TokenBudgetConfigOut:
+    """未配置时返回 404：**没有预算**与**预算全不限**是两件事。"""
+    row = SqlProjectTokenBudgetRepository(session).get_row(scope.project_id)
+    if row is None:
+        from app.core.errors import NotFoundError
+
+        raise NotFoundError("项目尚未配置 Token 预算")
+    return TokenBudgetConfigOut(
+        project_id=str(row.project_id),
+        daily_tokens=row.daily_tokens,
+        monthly_tokens=row.monthly_tokens,
+        total_tokens=row.total_tokens,
+        monthly_cost_usd=None if row.monthly_cost_usd is None else str(row.monthly_cost_usd),
+        total_cost_usd=None if row.total_cost_usd is None else str(row.total_cost_usd),
+        warning_ratio=float(row.warning_ratio),
+        alert_enabled=row.alert_enabled,
+        version=row.version,
+    )
+
+
+@router.put(
+    "/token-budget/config",
+    response_model=TokenBudgetConfigOut,
+    summary="创建或更新项目 Token 预算配置",
+)
+def put_token_budget_config(
+    payload: TokenBudgetConfigIn,
+    scope: OwnerScope,
+    session: DbSession,
+    response: Response,
+    expected_version: Annotated[int | None, Depends(optional_expected_version)] = None,
+) -> TokenBudgetConfigOut:
+    """``PUT`` 语义：整体替换。
+
+    - 首次创建：不带 ``If-Match``；
+    - 更新：必须带 ``If-Match: "<version>"``（缺失 409，不匹配 409）。
+
+    为什么更新要求 ``If-Match``：预算是经营决策，两个人同时改会静默覆盖；
+    版本号让"谁改的、基于哪一版"可追溯。
+    """
+    policy_kwargs: dict[str, object] = {}
+    if payload.daily_tokens is not None:
+        policy_kwargs["daily_tokens"] = payload.daily_tokens
+    if payload.monthly_tokens is not None:
+        policy_kwargs["monthly_tokens"] = payload.monthly_tokens
+    if payload.total_tokens is not None:
+        policy_kwargs["total_tokens"] = payload.total_tokens
+    if payload.monthly_cost_usd is not None:
+        policy_kwargs["monthly_cost_usd"] = _parse_money(
+            payload.monthly_cost_usd, "monthly_cost_usd"
+        )
+    if payload.total_cost_usd is not None:
+        policy_kwargs["total_cost_usd"] = _parse_money(payload.total_cost_usd, "total_cost_usd")
+    if payload.warning_ratio is not None:
+        policy_kwargs["warning_ratio"] = payload.warning_ratio
+    policy = TokenBudgetPolicy(**policy_kwargs)  # type: ignore[arg-type]
+
+    repo = SqlProjectTokenBudgetRepository(session)
+    repo.upsert(
+        scope.project_id,
+        policy,
+        alert_enabled=payload.alert_enabled,
+        expected_version=expected_version,
+        actor_id=scope.actor_id,
+    )
+    session.commit()
+    row = repo.get_row(scope.project_id)
+    assert row is not None  # upsert 成功后必然存在
+    response.headers["ETag"] = f'"{row.version}"'
+    return TokenBudgetConfigOut(
+        project_id=str(row.project_id),
+        daily_tokens=row.daily_tokens,
+        monthly_tokens=row.monthly_tokens,
+        total_tokens=row.total_tokens,
+        monthly_cost_usd=None if row.monthly_cost_usd is None else str(row.monthly_cost_usd),
+        total_cost_usd=None if row.total_cost_usd is None else str(row.total_cost_usd),
+        warning_ratio=float(row.warning_ratio),
+        alert_enabled=row.alert_enabled,
+        version=row.version,
     )
 
 

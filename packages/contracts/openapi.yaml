@@ -1155,6 +1155,8 @@ paths:
   # --- Token 预算评估（V61-019，蓝图 N6；owner / 平台管理员）---
   /api/v1/projects/{project_id}/ops/token-budget:
     $ref: "./fragments/paths.ops.yaml#/opsTokenBudget"
+  /api/v1/projects/{project_id}/ops/token-budget/config:
+    $ref: "./fragments/paths.ops.yaml#/opsTokenBudgetConfig"
   # --- 评测失败案例回流（V52-030，蓝图 N5 / G5）---
   # --- 数据集版本对比（阶段 5 / 治理闭环）---
   /api/v1/projects/{project_id}/datasets/{dataset_id}/versions/{baseline_version_id}/compare/{candidate_version_id}:
@@ -1850,6 +1852,8 @@ components:
     TokenCostLedger: {$ref: "./fragments/schemas.ops.yaml#/TokenCostLedger"}
     TokenCostLedgerEntry: {$ref: "./fragments/schemas.ops.yaml#/TokenCostLedgerEntry"}
     TokenBudgetEvaluation: {$ref: "./fragments/schemas.ops.yaml#/TokenBudgetEvaluation"}
+    TokenBudgetConfig: {$ref: "./fragments/schemas.ops.yaml#/TokenBudgetConfig"}
+    TokenBudgetConfigInput: {$ref: "./fragments/schemas.ops.yaml#/TokenBudgetConfigInput"}
     AnnotationBackflowIngest: {$ref: "./fragments/schemas.ops.yaml#/AnnotationBackflowIngest"}
     AnnotationBackflowIngestResult: {$ref: "./fragments/schemas.ops.yaml#/AnnotationBackflowIngestResult"}
     AnnotationBackflowDecision: {$ref: "./fragments/schemas.ops.yaml#/AnnotationBackflowDecision"}
