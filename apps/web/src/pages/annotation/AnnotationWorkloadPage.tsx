@@ -18,6 +18,7 @@ import dayjs from "dayjs";
 import { useCallback, useMemo, useState } from "react";
 
 import { WorkloadSummaryBody } from "../../components/annotation/WorkloadSummaryBody";
+import { AnnotationOperationsCard } from "../../components/annotation/AnnotationOperationsCard";
 import ApiErrorState from "../../components/ui/ApiErrorState";
 import PageContainer from "../../components/ui/PageContainer";
 import PageState from "../../components/ui/PageState";
@@ -126,6 +127,7 @@ function WorkloadContent({ projectId }: { projectId: string }) {
 
   return (
     <Space direction="vertical" size={12} className="ddp-stack" style={{ width: "100%" }}>
+      <AnnotationOperationsCard projectId={projectId} />
       {members.error && members.data === null ? (
         <ApiErrorState error={members.error} onRetry={members.reload} />
       ) : null}
