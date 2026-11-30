@@ -7,6 +7,7 @@
  */
 import type { CursorPage } from "../types/api";
 import type { GoldSet, IAAReport, QualitySample } from "../types/annotation";
+import type { AnnotationOperationsSnapshot } from "../types/annotationOperations";
 import type {
   GoldSetCreateInput,
   IAAReportCreateInput,
@@ -31,6 +32,7 @@ import {
   type DetailRequestOptions,
 } from "./annotationRequestBase";
 import { parseQualityCheckRun, parseQualityCheckRunPage } from "./qualityCheckParsers";
+import { parseAnnotationOperationsSnapshot } from "./annotationOperationsParsers";
 import {
   assertPageScope,
   assertProjectScope,
@@ -176,6 +178,11 @@ export interface AnnotationQualityApi {
     submissionId: string,
     options?: AnnotationCreateOptions,
   ) => Promise<QualityCheckRun>;
+  /** 读取项目级标注运营快照（V61-018，近1小时通过量/积压/熔断/逾期）。 */
+  getOperationsSnapshot: (
+    projectId: string,
+    options?: DetailRequestOptions,
+  ) => Promise<AnnotationOperationsSnapshot>;
 }
 
 export function createAnnotationQualityApi(
@@ -415,6 +422,21 @@ export function createAnnotationQualityApi(
               parseQualityCheckRun(value),
               projectId,
               "质量检查",
+            ),
+        },
+      );
+    },
+
+    async getOperationsSnapshot(projectId, options) {
+      return client.get(
+        projectPath(projectId, "/annotation-operations"),
+        {
+          signal: options?.signal,
+          validate: (value) =>
+            assertProjectScope(
+              parseAnnotationOperationsSnapshot(value),
+              projectId,
+              "标注运营快照",
             ),
         },
       );
