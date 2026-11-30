@@ -1070,3 +1070,85 @@ annotationAssignmentCapacityPreview:
       "404": {$ref: "../openapi.yaml#/components/responses/NotFound"}
       "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
       "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
+
+judgeCalibrationReport:
+  parameters:
+    - $ref: "../openapi.yaml#/components/parameters/ProjectId"
+  post:
+    operationId: evaluateJudgeCalibration
+    tags: [annotation-quality]
+    summary: LLM-as-Judge 校准集一致性报告（纯计算，不落库）
+    description: |
+      给定「judge 判决 ↔ 人工 ground truth」配对样本，返回准确率与
+      Cohen's kappa。**纯计算**：不落库、不缓存、无副作用，与
+      `prm-trajectory-annotations/{id}/fork` 的预览语义同构。
+
+      为什么是 POST 而不是 GET：样本列表可能很长，塞进查询串会撞 URL 长度
+      上限；语义上它仍是只读幂等操作。
+
+      **三条语义必须照实渲染**：
+
+      1. `accuracy` 为 `null` ≠ 0 分：没有可比样本时不下结论；
+      2. `kappa` 为 `null` ≠ 1.0：judge 只输出单一类别时 kappa 数学上是 0/0，
+         此时 `is_degenerate=true`——准确率可能很高但一致性无意义；
+      3. 单方 `TIE` 算错，只有双方都是 `TIE` 才算对（保守口径）。
+
+      `comparable=false` 的样本单独计数、**不进**准确率分母：把「人工未标」
+      混进分母会让「没判」看起来像「判错」。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: array
+            items: {$ref: "../openapi.yaml#/components/schemas/JudgeCalibrationSample"}
+    responses:
+      "200":
+        description: 校准集一致性报告
+        content:
+          application/json:
+            schema: {$ref: "../openapi.yaml#/components/schemas/JudgeCalibrationReport"}
+      "401": {$ref: "../openapi.yaml#/components/responses/Unauthorized"}
+      "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
+      "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
+      "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
+
+judgeCalibrationDrift:
+  parameters:
+    - $ref: "../openapi.yaml#/components/parameters/ProjectId"
+    - name: max_kappa_drop
+      in: query
+      required: false
+      schema: {type: number, minimum: 0, maximum: 1, default: 0.1}
+      description: kappa 下降超过该幅度判 DRIFTED（默认 0.10）
+    - name: min_samples
+      in: query
+      required: false
+      schema: {type: integer, minimum: 1, maximum: 10000, default: 20}
+      description: 下结论所需的最小可比样本数；任一窗口不足判 INSUFFICIENT_DATA
+  post:
+    operationId: detectJudgeDrift
+    tags: [annotation-quality]
+    summary: LLM-as-Judge 跨时间窗漂移判定（纯计算，不落库）
+    description: |
+      比较基线窗口与当前窗口的一致性，判定 `STABLE` / `DRIFTED` /
+      `IMPROVED` / `INSUFFICIENT_DATA`。
+
+      样本不足时返回 `INSUFFICIENT_DATA` 并**照实给出**已算出的指标——
+      「不下结论」不等于「没有数据」，把两者混为一谈会让「刚上线样本少」
+      看起来像「质量稳定」。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: "../openapi.yaml#/components/schemas/JudgeDriftRequest"}
+    responses:
+      "200":
+        description: 漂移判定报告
+        content:
+          application/json:
+            schema: {$ref: "../openapi.yaml#/components/schemas/JudgeDriftReport"}
+      "401": {$ref: "../openapi.yaml#/components/responses/Unauthorized"}
+      "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
+      "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
+      "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
