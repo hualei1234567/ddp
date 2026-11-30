@@ -11,10 +11,20 @@ from app.domain.episodes.errors import (
     InvalidStateTransitionError,
 )
 
+#: 「终态」= 不再自动推进的状态。``INVALIDATED`` 是**隔离**而非删除：
+#: 数据与血缘仍在，可通过 ``recover`` 显式恢复（V61-016）。
 EPISODE_TERMINAL: frozenset[EpisodeStatus] = frozenset(
     {
         EpisodeStatus.REJECTED,
         EpisodeStatus.ARCHIVED,
+        EpisodeStatus.INVALIDATED,
+    }
+)
+
+#: 可恢复的隔离状态。``REJECTED`` 与 ``ARCHIVED`` 不可恢复：
+#: 前者是质检结论（数据本身不合格），后者是主动归档（恢复会破坏归档语义）。
+EPISODE_RECOVERABLE_STATUSES: frozenset[EpisodeStatus] = frozenset(
+    {
         EpisodeStatus.INVALIDATED,
     }
 )
@@ -123,7 +133,16 @@ _EPISODE_RULES: Mapping[EpisodeStatus, Mapping[str, EpisodeStatus]] = MappingPro
         },
         EpisodeStatus.REJECTED: {},
         EpisodeStatus.ARCHIVED: {},
-        EpisodeStatus.INVALIDATED: {},
+        # V61-016 恢复：INVALIDATED 是**隔离**而不是删除——数据与血缘仍在，
+        # 只是被排除在可用集合之外。允许显式恢复到 PENDING 重新走流水线，
+        # 但必须带原因（见 ``Episode.recover``）并留审计。
+        #
+        # 为什么回到 PENDING 而不是原状态：失效可能发生在任何阶段，原状态
+        # 已不可知；回到起点让流水线重新判定，避免"恢复成一个数据其实不满足
+        # 的状态"这种更危险的假象。
+        EpisodeStatus.INVALIDATED: {
+            "recover": EpisodeStatus.PENDING,
+        },
     }
 )
 

@@ -510,6 +510,32 @@ class Episode:
         detail = required_text(reason, "reason", max_length=REASON_MAX_LENGTH)
         return replace(self, status=target, failure_reason=detail, updated_at=now)
 
+    def recover(self, *, reason: str, now: datetime) -> Episode:
+        """从隔离（``INVALIDATED``）恢复到 ``PENDING`` 重新走流水线（V61-016）。
+
+        为什么恢复必须带原因：隔离通常由数据缺陷、血缘冲突或人工判定触发，
+        恢复意味着"确认问题已处理"。没有原因的恢复会让审计无法回答
+        "当初为什么失效、凭什么认为现在可以了"。
+
+        为什么回到 ``PENDING`` 而不是原状态：失效可能发生在任何阶段，原状态
+        已不可知；回到起点让流水线重新判定，避免恢复成一个数据其实不满足的
+        状态（那比不恢复更危险）。
+
+        恢复会**清空** ``failure_reason``：它记录的是上一次失效原因，恢复后
+        继续挂着会让后续读者误以为当前仍处于该失败状态。历史原因由审计
+        事件保留。
+        """
+        target = episode_target_status(self.status, "recover")
+        # 校验原因非空且不超长（恢复必须可解释）；原因本身由应用层写入审计。
+        required_text(reason, "reason", max_length=REASON_MAX_LENGTH)
+        return replace(
+            self,
+            status=target,
+            failure_reason=None,
+            quality_status=EpisodeQualityStatus.NOT_CHECKED,
+            updated_at=now,
+        )
+
     def next_revision(
         self,
         *,

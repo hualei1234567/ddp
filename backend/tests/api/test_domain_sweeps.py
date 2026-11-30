@@ -188,6 +188,8 @@ def test_sweep_once_runs_both_sweeps(
         "overdue_annotation_tasks": 1,
         "checked_collection_tasks": 1,
         "stale_dataset_versions": 0,
+        # 本项目未配置 Token 预算：巡检扫到 0 个项目，自然不发告警。
+        "token_budget_alerts": 0,
     }
     # 逾期只是可见事实：任务状态与截止时间都不被巡检改写。
     overdue_after = editor.get(url(ids.project_a, f"/annotation-tasks/{overdue_task_id}"))

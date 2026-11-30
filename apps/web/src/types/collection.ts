@@ -116,6 +116,9 @@ export const EPISODE_ACTION_VALUES = [
   "complete",
   "archive",
   "invalidate",
+  // V61-016：隔离恢复。与 invalidate 成对——隔离可逆，否则一次误判就让
+  // 数据永久不可用。
+  "recover",
 ] as const;
 
 export const LINEAGE_NODE_TYPE_VALUES = [

@@ -115,6 +115,7 @@ from app.infrastructure.db.models.suppliers import (
     InboundSegmentModel,
     SupplierModel,
 )
+from app.infrastructure.db.models.token_budget import ProjectTokenBudget
 from app.infrastructure.db.models.training import (
     DatasetGrantModel,
     ExternalTrainingReferenceModel,
@@ -130,6 +131,7 @@ __all__ = [
     "AnnotationAiSuggestion",
     "AiTokenUsage",
     "AnnotationHoneypotState",
+    "ProjectTokenBudget",
     "AnnotatorSkillTag",
     "AnnotationArbitration",
     "AnnotationBackflowCase",

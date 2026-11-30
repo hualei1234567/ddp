@@ -173,6 +173,8 @@ _EVENT_DOMAINS = frozenset(
         "leakage_policy",
         "location",
         "modelops",
+        # V61-019 Token 预算告警（ops.token_budget.exceeded，留痕类）。
+        "ops",
         # N4 处理运行：processing.run.requested 是投递类，首段必须在这里
         # 否则会被"看起来像事件"守卫静默过滤。
         "processing",

@@ -121,6 +121,57 @@ opsTokenBudget:
       "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
       "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
 
+# V61-019：预算**持久化配置**。与上面的只读评估端点分工：
+# 评估回答"现在超没超"，配置回答"项目愿意花多少"——没有配置就没有主动告警。
+opsTokenBudgetConfig:
+  parameters:
+    - $ref: "../openapi.yaml#/components/parameters/ProjectId"
+  get:
+    operationId: getOpsTokenBudgetConfig
+    tags: [ops]
+    summary: 读取项目 Token 预算配置
+    description: |
+      未配置时返回 404：**没有预算**与**预算全不限**是两件事，
+      用空对象冒充会让调用方以为"已配置但不限"。
+    responses:
+      "200":
+        description: 预算配置
+        content:
+          application/json:
+            schema: {$ref: "../openapi.yaml#/components/schemas/TokenBudgetConfig"}
+      "401": {$ref: "../openapi.yaml#/components/responses/Unauthorized"}
+      "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
+      "404": {$ref: "../openapi.yaml#/components/responses/NotFound"}
+  put:
+    operationId: putOpsTokenBudgetConfig
+    tags: [ops]
+    summary: 创建或整体替换项目 Token 预算配置
+    description: |
+      `PUT` 语义：整体替换。首次创建不带 `If-Match`；更新**必须**带
+      `If-Match: "<version>"`（缺失 409、不匹配 409）——预算是经营决策，
+      两个人同时改会静默覆盖，版本号让"谁改的、基于哪一版"可追溯。
+
+      所有上限可空（`null` = 该维度不设预算）。`alert_enabled=false` 时
+      仍可在报表里看到判定结论，只是不投递告警。
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/IfMatch"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: "../openapi.yaml#/components/schemas/TokenBudgetConfigInput"}
+    responses:
+      "200":
+        description: 保存后的配置
+        content:
+          application/json:
+            schema: {$ref: "../openapi.yaml#/components/schemas/TokenBudgetConfig"}
+      "401": {$ref: "../openapi.yaml#/components/responses/Unauthorized"}
+      "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
+      "409": {$ref: "../openapi.yaml#/components/responses/Conflict"}
+      "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
+      "428": {$ref: "../openapi.yaml#/components/responses/PreconditionRequired"}
+
 
 # --- 评测失败案例回流（V52-030，蓝图 N5 / G5） ---
 annotationBackflow:
