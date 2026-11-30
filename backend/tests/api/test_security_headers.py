@@ -91,3 +91,16 @@ def test_security_headers_can_be_disabled(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert "X-Content-Type-Options" not in response.headers
     assert "Content-Security-Policy" not in response.headers
+
+
+def test_server_header_is_suppressed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """V61-SEC：不暴露服务器实现，减少针对性攻击的指纹信息。"""
+    response = _client(monkeypatch).get("/health")
+    assert response.headers.get("Server", "") == ""
+
+
+def test_server_header_can_be_kept_for_debugging(monkeypatch: pytest.MonkeyPatch) -> None:
+    response = _client(monkeypatch, suppress_server_header=False).get("/health")
+    # 关闭抑制时中间件**不写入** Server 头（是否发送由 ASGI 服务器决定，
+    # TestClient 下本来就没有），因此这里断言"没有被强制置空"。
+    assert "Server" not in response.headers

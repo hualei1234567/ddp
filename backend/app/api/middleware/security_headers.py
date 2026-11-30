@@ -53,6 +53,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "Strict-Transport-Security",
                 self._hsts_value(),
             )
+        # V61-SEC：不主动暴露服务器实现（uvicorn 默认不发 Server 头，
+        # 但反向代理/中间件可能补上）。这里显式覆盖为空值而不是删除，
+        # 因为 Starlette 的 MutableHeaders 没有可靠的 delete 语义保证。
+        if self._settings.suppress_server_header:
+            headers["Server"] = ""
         return response
 
     def _hsts_value(self) -> str:

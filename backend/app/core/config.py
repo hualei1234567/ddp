@@ -416,11 +416,24 @@ class Settings(BaseSettings):
     security_headers_enabled: bool = True
     content_security_policy: str = _DEFAULT_CSP
     referrer_policy: str = "no-referrer"
+    # 不暴露服务器实现与版本（减少针对性攻击的指纹信息）。
+    suppress_server_header: bool = True
     # HSTS 仅应在 HTTPS（含反向代理终止 TLS）场景显式开启。
     hsts_enabled: bool = False
     hsts_max_age_seconds: int = Field(default=_HSTS_PRELOAD_MIN_AGE_SECONDS, ge=0)
     hsts_include_subdomains: bool = True
     hsts_preload: bool = False
+
+    # ---- 反爬与滥用防护（V61-SEC） --------------------------------------
+    # 三层防护彼此独立：敏感路径 404、请求体上限、匿名爬虫 UA 拦截。
+    # 默认开启：它们对正常浏览器与内部工具完全透明（已认证请求不参与 UA 拦截）。
+    abuse_guard_enabled: bool = True
+    abuse_guard_block_sensitive_paths: bool = True
+    abuse_guard_block_bots: bool = True
+    # 请求体上限（字节）。默认 64 MiB：业务上传走预签名直传，不经过 HTTP
+    # 请求体；这里挡的是"用超大 JSON/表单打满内存"的滥用。0 表示不限制
+    # （不建议，仅在明确需要时开启）。
+    abuse_guard_max_body_bytes: int = Field(default=64 * 1024 * 1024, ge=0)
 
     # CORS：默认空列表表示拒绝所有跨域来源，必须显式配置可信来源。
     cors_allowed_origins: list[str] = Field(default_factory=list)

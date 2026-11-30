@@ -1,0 +1,29 @@
+# Cloudflare Pages 静态托管安全响应头（V61-SEC）。
+#
+# 为什么必须在托管层配置：前端是纯静态站点，没有应用服务器可以注入响应头。
+# 这些头保护的是**浏览器侧**：点击劫持、MIME 嗅探、Referer 泄漏、权限滥用。
+#
+# 与后端 API 的分工：API 的 CSP 是 `default-src 'none'`（只返回 JSON）；
+# 前端必须能加载自身的 JS/CSS 与后端 API，因此是另一套更宽松但显式列举的
+# 策略。两者不能共用一份。
+
+/*
+  # 禁止被任何站点 iframe 嵌入（点击劫持）
+  X-Frame-Options: DENY
+  # 禁止 MIME 嗅探：上传的媒体/JSON 不得被当作脚本执行
+  X-Content-Type-Options: nosniff
+  # 跨站不泄漏路径与查询串（登录页 URL 可能含 project_id）
+  Referrer-Policy: strict-origin-when-cross-origin
+  # 显式关闭不需要的浏览器能力
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=()
+  # 禁止搜索引擎索引（内部平台，防止被爬取收录）
+  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
+  # CSP：只允许自身资源；connect-src 显式列出后端域名。
+  # 注意：这里**不**使用 unsafe-eval；antd 5 与 React 19 生产构建都不需要它。
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://accordingly-pal-voting-levy.trycloudflare.com https://api.ddp.online https://raw.githubusercontent.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  # HSTS：Cloudflare 已提供 HTTPS，显式声明一年并允许预加载
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+# 带哈希的静态资源内容不可变，可长期缓存（性能 + 减少回源）
+/static/*
+  Cache-Control: public, max-age=31536000, immutable
