@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 53 张卡片**：DRAFT 0 / ACTIVE 53 / SUPERSEDED 0 / DEPRECATED 0
+**总计 54 张卡片**：DRAFT 0 / ACTIVE 54 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 53 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 54 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（40）
+## INC · 事故与缺陷复盘（41）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
