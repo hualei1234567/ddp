@@ -1152,3 +1152,30 @@ judgeCalibrationDrift:
       "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
       "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
       "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
+
+# --- 标注运营快照（V61-018）---
+annotationOperations:
+  get:
+    operationId: getAnnotationOperations
+    tags: [annotation-quality]
+    summary: 标注运营快照（通过量 / 积压 / 熔断 / 逾期）
+    description: |
+      读取当前项目的标注运营快照。
+
+      标注运营的 SLO 事实此前只存在于 Prometheus 指标里，业务人员与
+      项目经理看不到。本端点以项目级 JSON 快照的形式暴露出来。
+      强制项目隔离，跨项目的计数不串。四个计数各自独立，任一为 0
+      都是真实的 0（不是「无数据」）。
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/ProjectId"
+    responses:
+      "200":
+        description: 标注运营快照
+        content:
+          application/json:
+            schema: {$ref: "../openapi.yaml#/components/schemas/AnnotationOperationsSnapshotOut"}
+      "401": {$ref: "../openapi.yaml#/components/responses/Unauthorized"}
+      "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
+      "404": {$ref: "../openapi.yaml#/components/responses/NotFound"}
+      "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
+

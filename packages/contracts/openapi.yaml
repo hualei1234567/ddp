@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DDP API
-  version: 1.45.0
+  version: 1.46.0
   description: |
     DDP（Embodied AI Data Platform）HTTP API 契约。
 
@@ -868,6 +868,9 @@ paths:
     $ref: "./fragments/paths.stage3.yaml#/judgeCalibrationReport"
   /api/v1/projects/{project_id}/annotation-judge-calibration/drift:
     $ref: "./fragments/paths.stage3.yaml#/judgeCalibrationDrift"
+  # --- 标注运营快照（V61-018）---
+  /api/v1/projects/{project_id}/annotation-operations:
+    $ref: "./fragments/paths.stage3.yaml#/annotationOperations"
   /api/v1/projects/{project_id}/datasets:
     $ref: "./fragments/paths.stage4.yaml#/datasets"
   /api/v1/projects/{project_id}/datasets/{dataset_id}:
@@ -1525,6 +1528,8 @@ components:
     JudgeCalibrationReport: {$ref: "./fragments/schemas.stage3.yaml#/JudgeCalibrationReport"}
     JudgeDriftRequest: {$ref: "./fragments/schemas.stage3.yaml#/JudgeDriftRequest"}
     JudgeDriftReport: {$ref: "./fragments/schemas.stage3.yaml#/JudgeDriftReport"}
+    # --- 标注运营快照（V61-018）---
+    AnnotationOperationsSnapshotOut: {$ref: "./fragments/schemas.stage3.yaml#/AnnotationOperationsSnapshotOut"}
     AnnotationSubmission: {$ref: "./schemas/annotation-submission.v1.schema.json"}
     AnnotationRecord: {$ref: "./schemas/annotation-record.v1.schema.json"}
     AnnotationReview: {$ref: "./schemas/annotation-review.v1.schema.json"}
