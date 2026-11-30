@@ -860,3 +860,39 @@ JudgeDriftReport:
       type: array
       items: {type: string}
       description: 结论依据（人类可读，逐条说明为何这样判）
+
+# --- 标注运营快照（V61-018）---
+AnnotationOperationsSnapshotOut:
+  type: object
+  additionalProperties: false
+  required: [project_id, approved_last_hour, backflow_pending, honeypot_paused, overdue_tasks, window_start, generated_at]
+  properties:
+    project_id:
+      type: string
+      format: uuid
+      description: 项目 ID
+    approved_last_hour:
+      type: integer
+      minimum: 0
+      description: 近 1 小时内审核通过的标注记录数
+    backflow_pending:
+      type: integer
+      minimum: 0
+      description: 待转换的回流案例数（status=RECEIVED 的受理态）
+    honeypot_paused:
+      type: integer
+      minimum: 0
+      description: 被黄金题熔断暂停的标注员数
+    overdue_tasks:
+      type: integer
+      minimum: 0
+      description: 已过 due_at 且未进入终态的标注任务数
+    window_start:
+      type: string
+      format: date-time
+      description: 通过量滑动窗口起点（UTC）
+    generated_at:
+      type: string
+      format: date-time
+      description: 快照生成时间（UTC）
+
