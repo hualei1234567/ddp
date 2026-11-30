@@ -1,0 +1,4 @@
+# SPA 回退：所有非静态路径交给 index.html（React Router 处理）。
+# 为什么需要：直接访问 /projects 等深链接时，若托管层返回 404，
+# 用户会在刷新后看到 Cloudflare 404 页而不是应用。
+/*  /index.html  200

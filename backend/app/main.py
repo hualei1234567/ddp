@@ -34,6 +34,7 @@ from app.api.errors import (
     quality_error_to_app,
     supplier_error_to_app,
 )
+from app.api.middleware.abuse_guard import AbuseGuardMiddleware
 from app.api.middleware.metrics import MetricsMiddleware
 from app.api.middleware.rate_limit import RateLimitMiddleware
 from app.api.middleware.request_id import RequestIdMiddleware
@@ -114,8 +115,8 @@ def _register_middleware(
     """注册中间件。
 
     Starlette 中后添加的中间件位于外层，因此按“内层 → 外层”顺序添加。
-    最终执行顺序：RequestId → SecurityHeaders → CORS → Metrics → Telemetry →
-    RateLimit → 路由。
+    最终执行顺序：RequestId → SecurityHeaders → CORS → AbuseGuard → Metrics →
+    Telemetry → RateLimit → 路由。
     这样限流/预检响应同样带安全头与 request_id；Metrics 在限流外层，被限流拒绝的
     请求也计入统计。
 
@@ -130,6 +131,9 @@ def _register_middleware(
         )
     app.add_middleware(TelemetryMiddleware, metrics=metrics)
     app.add_middleware(MetricsMiddleware, metrics=metrics)
+    # 反爬/滥用防护在 Metrics 外层：被拦截的请求同样计入指标与访问日志，
+    # 否则"攻击量"在监控上不可见。
+    app.add_middleware(AbuseGuardMiddleware, settings=settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
