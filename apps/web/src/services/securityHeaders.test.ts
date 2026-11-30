@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import headersFile from "../../public/_headers?raw";
 import redirectsFile from "../../public/_redirects?raw";
 import robotsFile from "../../public/robots.txt?raw";
+import runtimeConfigFile from "../../runtime-config.json?raw";
 
 const FILES: Record<string, string> = {
   "_headers": headersFile,
@@ -65,5 +66,20 @@ describe("Cloudflare Pages 安全配置", () => {
   it("SPA 回退把深链接交给 index.html", () => {
     const redirects = read("_redirects");
     expect(redirects).toContain("/*  /index.html  200");
+  });
+
+  it("CSP connect-src 包含运行时配置里的后端域名", () => {
+    // 两处必须同步：`runtime-config.json` 决定前端**连哪里**，CSP
+    // `connect-src` 决定浏览器**允许连哪里**。漂移的后果是前端拿到正确
+    // 域名也被浏览器拦掉，表现为「页面能开、所有请求失败」，且本地开发
+    // （走 Vite 代理）完全复现不出来——只有公网部署才会暴露。
+    const apiBase = new URL(
+      JSON.parse(runtimeConfigFile).apiBase as string,
+    ).origin;
+    const csp = read("_headers")
+      .split("\n")
+      .find((line) => line.startsWith("  Content-Security-Policy:"));
+    expect(csp).toBeTruthy();
+    expect(csp).toContain(apiBase);
   });
 });
