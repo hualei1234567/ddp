@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DDP API
-  version: 1.44.0
+  version: 1.45.0
   description: |
     DDP（Embodied AI Data Platform）HTTP API 契约。
 
@@ -419,7 +419,7 @@ info:
     name: Proprietary
 x-ddp-contract:
   kind: implemented-snapshot
-  version: 1.44.0
+  version: 1.45.0
   stages:
     device:
       version: ddp.device/1.0.0
@@ -863,6 +863,11 @@ paths:
     $ref: "./fragments/paths.stage3.yaml#/iaaReports"
   /api/v1/projects/{project_id}/iaa-reports/{iaa_report_id}:
     $ref: "./fragments/paths.stage3.yaml#/iaaReportDetail"
+  # --- Judge 校准与漂移（V61-017，纯计算只读）---
+  /api/v1/projects/{project_id}/annotation-judge-calibration/report:
+    $ref: "./fragments/paths.stage3.yaml#/judgeCalibrationReport"
+  /api/v1/projects/{project_id}/annotation-judge-calibration/drift:
+    $ref: "./fragments/paths.stage3.yaml#/judgeCalibrationDrift"
   /api/v1/projects/{project_id}/datasets:
     $ref: "./fragments/paths.stage4.yaml#/datasets"
   /api/v1/projects/{project_id}/datasets/{dataset_id}:
@@ -1515,6 +1520,11 @@ components:
     AnnotationBatch: {$ref: "./schemas/annotation-batch.v1.schema.json"}
     AnnotationAssignment: {$ref: "./schemas/annotation-assignment.v1.schema.json"}
     AnnotationWorkload: {$ref: "./fragments/schemas.stage3.yaml#/AnnotationWorkload"}
+    # --- Judge 校准与漂移（V61-017）---
+    JudgeCalibrationSample: {$ref: "./fragments/schemas.stage3.yaml#/JudgeCalibrationSample"}
+    JudgeCalibrationReport: {$ref: "./fragments/schemas.stage3.yaml#/JudgeCalibrationReport"}
+    JudgeDriftRequest: {$ref: "./fragments/schemas.stage3.yaml#/JudgeDriftRequest"}
+    JudgeDriftReport: {$ref: "./fragments/schemas.stage3.yaml#/JudgeDriftReport"}
     AnnotationSubmission: {$ref: "./schemas/annotation-submission.v1.schema.json"}
     AnnotationRecord: {$ref: "./schemas/annotation-record.v1.schema.json"}
     AnnotationReview: {$ref: "./schemas/annotation-review.v1.schema.json"}

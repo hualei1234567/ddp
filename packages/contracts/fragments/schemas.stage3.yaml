@@ -781,3 +781,82 @@ AnnotationWorkload:
     status: {type: string, enum: [NORMAL, AT_CAPACITY, OVER_CAPACITY, STALE, PARTIAL, UNKNOWN]}
     missing_semantics: {type: string, enum: [NONE, "N/A", UNKNOWN, STALE, PARTIAL]}
     source_version: {type: string}
+
+JudgeCalibrationSample:
+  type: object
+  additionalProperties: false
+  required: [judge_verdict, human_verdict]
+  description: |
+    一条配对样本：judge 判决与人工 ground truth。
+    `comparable=false` 表示人工未标/维度不同，**不计入**准确率分母。
+  properties:
+    judge_verdict: {type: string, enum: [A, B, TIE], description: judge 判决}
+    human_verdict: {type: string, enum: [A, B, TIE], description: 人工 ground truth}
+    comparable:
+      type: boolean
+      default: true
+      description: 是否计入分母；false 时只单独计数
+
+JudgeCalibrationReport:
+  type: object
+  additionalProperties: false
+  required: [total_samples, comparable_samples, correct, accuracy, kappa, judge_distribution, human_distribution, is_degenerate]
+  properties:
+    total_samples: {type: integer, minimum: 0, description: 样本总数（含不可比）}
+    comparable_samples: {type: integer, minimum: 0, description: 计入分母的可比样本数}
+    correct: {type: integer, minimum: 0, description: judge 与人工一致的条数}
+    accuracy:
+      type: [number, "null"]
+      description: "`correct / comparable`；`null` 表示没有可比样本（不是 0 分）"
+    kappa:
+      type: [number, "null"]
+      description: "3 类 Cohen's kappa；`null` 表示类别分布退化（0/0），不是「完全一致」"
+    judge_distribution:
+      type: object
+      additionalProperties: {type: integer, minimum: 0}
+      description: judge 判决分布（按类别排序）
+    human_distribution:
+      type: object
+      additionalProperties: {type: integer, minimum: 0}
+      description: 人工判决分布（按类别排序）
+    is_degenerate:
+      type: boolean
+      description: judge 只输出单一类别——准确率可能很高但 kappa 无意义
+
+JudgeDriftRequest:
+  type: object
+  additionalProperties: false
+  required: [baseline, current]
+  properties:
+    baseline:
+      type: array
+      description: 基线时间窗的配对样本
+      items: {$ref: "../openapi.yaml#/components/schemas/JudgeCalibrationSample"}
+    current:
+      type: array
+      description: 当前时间窗的配对样本
+      items: {$ref: "../openapi.yaml#/components/schemas/JudgeCalibrationSample"}
+
+JudgeDriftReport:
+  type: object
+  additionalProperties: false
+  required: [verdict, baseline, current, kappa_delta, accuracy_delta, max_kappa_drop, min_samples, reasons]
+  properties:
+    verdict:
+      type: string
+      enum: [STABLE, DRIFTED, IMPROVED, INSUFFICIENT_DATA]
+      description: 漂移结论；INSUFFICIENT_DATA 时指标仍如实给出
+    baseline: {$ref: "../openapi.yaml#/components/schemas/JudgeCalibrationReport"}
+    current: {$ref: "../openapi.yaml#/components/schemas/JudgeCalibrationReport"}
+    kappa_delta:
+      type: [number, "null"]
+      description: "`current.kappa - baseline.kappa`；任一侧不可算时为 null"
+    accuracy_delta:
+      type: [number, "null"]
+      description: "`current.accuracy - baseline.accuracy`；任一侧不可算时为 null"
+    max_kappa_drop: {type: number, description: 判定漂移的 kappa 下降阈值}
+    min_samples: {type: integer, minimum: 1, description: 下结论所需的最小可比样本数}
+    reasons:
+      type: array
+      items: {type: string}
+      description: 结论依据（人类可读，逐条说明为何这样判）
