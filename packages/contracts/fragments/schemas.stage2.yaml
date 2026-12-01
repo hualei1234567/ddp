@@ -817,3 +817,125 @@ ReferenceImpact:
     derived:
       type: boolean
       description: 结论是否沿派生关系推断（而非直接引用边）。
+
+StreamSyncProfile:
+  type: object
+  additionalProperties: false
+  properties:
+    frame_rate:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [num, den]
+      properties:
+        num: {type: integer, minimum: 1}
+        den: {type: integer, minimum: 1}
+    declared_frame_count: {type: [integer, "null"], minimum: 0}
+    clock_source: {type: [string, "null"]}
+    time_domain: {type: [string, "null"]}
+    clock_id: {type: [string, "null"], maxLength: 200}
+    drift_ppm: {type: [number, "null"]}
+StreamSyncWindow:
+  type: object
+  additionalProperties: false
+  required: [stream_id, start_time_ns, end_time_ns]
+  properties:
+    stream_id: {type: string, minLength: 1, maxLength: 128}
+    start_time_ns: {type: integer, format: int64}
+    end_time_ns: {type: integer, format: int64}
+    profile:
+      oneOf:
+        - {$ref: "#/StreamSyncProfile"}
+        - {type: "null"}
+StreamSyncAnalysisRequest:
+  type: object
+  additionalProperties: false
+  required: [streams]
+  properties:
+    streams:
+      type: array
+      minItems: 1
+      items: {$ref: "#/StreamSyncWindow"}
+StreamSyncFrameRate:
+  type: object
+  additionalProperties: false
+  required: [num, den]
+  properties:
+    num: {type: integer}
+    den: {type: integer}
+StreamSyncCorrection:
+  type: object
+  additionalProperties: false
+  required: [trim_start_ns, tail_trim_ns, tail_pad_ns, trim_start_frames, frame_aligned, applied]
+  properties:
+    trim_start_ns: {type: integer}
+    tail_trim_ns: {type: integer}
+    tail_pad_ns: {type: integer}
+    trim_start_frames: {type: [integer, "null"]}
+    frame_aligned: {type: boolean}
+    applied: {type: boolean, description: 恒为 false（只读建议）}
+StreamSyncStreamDetail:
+  type: object
+  additionalProperties: false
+  required: [stream_id, start_offset_ns, duration_delta_ns, clock_source, time_domain, clock_id, drift_ppm, relative_drift_ns, frame_rate, frame_count_derived, frame_count_declared, start_offset_frames, correction, issues]
+  properties:
+    stream_id: {type: string}
+    start_offset_ns: {type: integer}
+    duration_delta_ns: {type: integer}
+    clock_source: {type: [string, "null"]}
+    time_domain: {type: [string, "null"]}
+    clock_id: {type: [string, "null"]}
+    drift_ppm: {type: [number, "null"]}
+    relative_drift_ns: {type: [integer, "null"]}
+    frame_rate:
+      oneOf: [{$ref: "#/StreamSyncFrameRate"}, {type: "null"}]
+    frame_count_derived: {type: [integer, "null"]}
+    frame_count_declared: {type: [integer, "null"]}
+    start_offset_frames:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [numerator, denominator]
+          properties:
+            numerator: {type: integer}
+            denominator: {type: integer}
+        - {type: "null"}
+    correction:
+      oneOf: [{$ref: "#/StreamSyncCorrection"}, {type: "null"}]
+    issues: {type: array, items: {type: string}}
+StreamSyncBase:
+  type: object
+  additionalProperties: false
+  required: [status, tolerance_ns, reference_stream_id, max_start_offset_ns, max_duration_delta_ns, streams, issues]
+  properties:
+    status: {type: string}
+    tolerance_ns: {type: integer}
+    reference_stream_id: {type: [string, "null"]}
+    max_start_offset_ns: {type: [integer, "null"]}
+    max_duration_delta_ns: {type: [integer, "null"]}
+    streams:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [stream_id, start_offset_ns, duration_delta_ns]
+        properties:
+          stream_id: {type: string}
+          start_offset_ns: {type: integer}
+          duration_delta_ns: {type: integer}
+    issues: {type: array, items: {type: string}}
+StreamSyncAnalysis:
+  type: object
+  additionalProperties: false
+  required: [status, clock_domain_status, frame_index_status, drift_status, tolerance_ns, reference_stream_id, correction_available, correction_unavailable_reason, issues, base, streams]
+  properties:
+    status: {type: string, enum: [ALIGNED, EXCEEDED, UNKNOWN, SINGLE_STREAM]}
+    clock_domain_status: {type: string, enum: [CONSISTENT, MIXED, UNKNOWN]}
+    frame_index_status: {type: string, enum: [DERIVED, INCONSISTENT, OUT_OF_RANGE, UNKNOWN]}
+    drift_status: {type: string, enum: [CONSISTENT, EXCEEDED, UNSTABLE, UNKNOWN]}
+    tolerance_ns: {type: integer}
+    reference_stream_id: {type: [string, "null"]}
+    correction_available: {type: boolean}
+    correction_unavailable_reason: {type: [string, "null"]}
+    issues: {type: array, items: {type: string}}
+    base: {$ref: "#/StreamSyncBase"}
+    streams: {type: array, items: {$ref: "#/StreamSyncStreamDetail"}}
