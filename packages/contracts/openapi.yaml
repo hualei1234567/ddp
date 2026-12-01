@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DDP API
-  version: 1.46.0
+  version: 1.47.0
   description: |
     DDP（Embodied AI Data Platform）HTTP API 契约。
 
@@ -419,7 +419,7 @@ info:
     name: Proprietary
 x-ddp-contract:
   kind: implemented-snapshot
-  version: 1.45.0
+  version: 1.47.0
   stages:
     device:
       version: ddp.device/1.0.0
@@ -757,6 +757,8 @@ paths:
     $ref: "./fragments/paths.stage2.yaml#/episodes"
   /api/v1/projects/{project_id}/episodes/{episode_id}:
     $ref: "./fragments/paths.stage2.yaml#/episodeDetail"
+  /api/v1/projects/{project_id}/episodes/time-sync-analysis:
+    $ref: "./fragments/paths.stage2.yaml#/episodeTimeSyncAnalysis"
   /api/v1/projects/{project_id}/episodes/{episode_id}/video-frames:
     $ref: "./fragments/paths.stage2.yaml#/episodeVideoFrames"
   /api/v1/projects/{project_id}/episodes/{episode_id}/actions/{action}:
@@ -1497,6 +1499,14 @@ components:
     EpisodePage: {$ref: "./fragments/schemas.stage2.yaml#/EpisodePage"}
     VideoFrame: {$ref: "./fragments/schemas.stage2.yaml#/VideoFrame"}
     EpisodeVideoFramesResponse: {$ref: "./fragments/schemas.stage2.yaml#/EpisodeVideoFramesResponse"}
+    StreamSyncProfile: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncProfile"}
+    StreamSyncWindow: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncWindow"}
+    StreamSyncAnalysisRequest: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncAnalysisRequest"}
+    StreamSyncAnalysis: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncAnalysis"}
+    StreamSyncFrameRate: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncFrameRate"}
+    StreamSyncCorrection: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncCorrection"}
+    StreamSyncStreamDetail: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncStreamDetail"}
+    StreamSyncBase: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncBase"}
     IngestionJobType: {$ref: "./fragments/schemas.stage2.yaml#/IngestionJobType"}
     IngestionJobStatus: {$ref: "./fragments/schemas.stage2.yaml#/IngestionJobStatus"}
     IngestionJob: {$ref: "./fragments/schemas.stage2.yaml#/IngestionJob"}

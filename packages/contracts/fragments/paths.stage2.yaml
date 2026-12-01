@@ -691,3 +691,35 @@ ingestionJobActions:
       "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
       "428": {$ref: "../openapi.yaml#/components/responses/PreconditionRequired"}
       "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
+
+episodeTimeSyncAnalysis:
+  parameters:
+    - $ref: "../openapi.yaml#/components/parameters/ProjectId"
+    - name: tolerance_ns
+      in: query
+      required: false
+      schema: {type: integer, minimum: 0, maximum: 10000000000, default: 40000000}
+      description: 起点偏移/时长差容忍阈值（纳秒，默认 40ms）
+  post:
+    operationId: analyzeEpisodeTimeSync
+    tags: [episodes]
+    summary: 多流时间同步增强分析（纯计算，不落库，V61-007）
+    description: |
+      传入各流时间窗口与可选时钟/帧率声明，返回时钟域一致性、帧索引推导、
+      漂移判定与只读校正建议（`applied` 恒为 false）。判不了就是 UNKNOWN，
+      不因数值接近冒充对齐。不落库、无副作用。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: "../openapi.yaml#/components/schemas/StreamSyncAnalysisRequest"}
+    responses:
+      "200":
+        description: 多流时间同步分析报告
+        content:
+          application/json:
+            schema: {$ref: "../openapi.yaml#/components/schemas/StreamSyncAnalysis"}
+      "401": {$ref: "../openapi.yaml#/components/responses/Unauthorized"}
+      "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
+      "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
+      "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}

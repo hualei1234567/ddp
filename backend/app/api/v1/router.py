@@ -30,6 +30,7 @@ from app.api.v1 import (
     datasource_routes,
     devices,
     edge_agent_routes,
+    episode_time_sync,
     episodes,
     evaluation_routes,
     export_routes,
@@ -85,6 +86,8 @@ api_router.include_router(location_routes.router)
 api_router.include_router(uploads.router)
 api_router.include_router(ingestion_jobs.router)
 api_router.include_router(episodes.router)
+# 多流时间同步增强分析（V61-007）：纯计算只读端点。
+api_router.include_router(episode_time_sync.router)
 api_router.include_router(lineage.router)
 api_router.include_router(annotation.router)
 # PRM 步级标注（V52-020）：只读创建/查询 + fork 纯计算预览。

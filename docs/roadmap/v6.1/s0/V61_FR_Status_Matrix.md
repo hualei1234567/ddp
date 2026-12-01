@@ -13,7 +13,7 @@
 | V61-004 | 视频 Adapter 六级实证 | P0 缺 | **PARTIAL** | 六级机制 VERIFIED；mp4=INSPECT 级，缺 PAYLOAD_PARSE→ROUND_TRIP 真实证据 |
 | V61-005 | Video Decode / Frame Index | P0 缺 | **VERIFIED** | PR #177：`FfprobeVideoDecoder` + `RawAssetVideoResolver` 生产接线；真实装配集成测试（3 帧解码落库 + 归一化回填） |
 | V61-006 | 图像 Observation Canonical 映射 | P0 缺 | **VERIFIED** | PR #190：`image_observation.py` 帧→Observation 投影 + `export_sources._load_frame_locators` 接入导出链路（`meta/observations.jsonl`，`frame_level_mapping` 标记）；15 项单测 + 导出 E2E |
-| V61-007 | 视频+状态/动作多流同步 | P0 缺 | **NOT_STARTED** | 领域层有 sync_analysis（声明值+合成 fixture）；无 PTS 实测链 |
+| V61-007 | 视频+状态/动作多流同步 | P0 缺 | **PARTIAL** | PTS 实测链（pusht AV1 25650 帧 max diff 3.8e-7s）+ 归一化落库 + `POST .../episodes/time-sync-analysis` 纯计算端点（契约 1.47.0，6 项 API 测试）；缺「已入库 Episode 自动聚合视频 PTS 与状态流」的跨模态误差分布 |
 | V61-008 | LeRobot Video Loader | P0 缺 | **VERIFIED** | 导出器支持 video feature + GATE-A 证据（官方 Loader 真实解码 100 帧） |
 | V61-009 | 全量样本 Pipeline 基准 | P0 缺 | **PARTIAL** | 5 demos/280 帧 E1 已有；写路径压测基线已有（26.46 TPS）；缺全量 200 demos 基准 |
 | V61-010 | Worker 并发/背压/恢复 | P0 部分 | **PARTIAL** | 9 worker 幂等/租约/重试 VERIFIED；缺并发压测+故障注入报告 |
@@ -40,7 +40,7 @@
 |---|---|---|
 | VERIFIED | 15 | 2026-11-30 闭环 V61-006/016/019；2026-12-01 全面接管闭环 V61-017（PR #198）、V61-018（PR #199/#200）、V61-023（脱敏审计闭环） |
 | PARTIAL | 5 | 多数「后端有、实测/前端缺」；V61-003、V61-004、V61-009、V61-010、V61-021、V61-022 |
-| NOT_STARTED | 1 | V61-007 视频+状态/动作多流同步（无 PTS 实测链） |
+| NOT_STARTED | 0 | — |
 | PLAN/GO | 1 | V61-011（本机可执行） |
 | BLOCKED | 2 | V61-020 真实硬件 / V61-025 GPU |
 | NOT_IN_SCOPE | 2 | M6 扩展 |
