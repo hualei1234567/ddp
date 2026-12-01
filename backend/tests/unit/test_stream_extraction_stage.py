@@ -203,3 +203,33 @@ def test_real_robomimic_extracts_real_frames() -> None:
     assert all(-1.5 <= v <= 1.5 for v in act_values), "归一化动作应在合理范围"
 
     assert any("不含图像" in item for item in rec["limitations"]), rec["limitations"]
+
+
+def test_extract_robomimic_demo_reads_timestamp_dataset_when_present() -> None:
+    from types import SimpleNamespace
+
+    from ddp_data.hdf5.errors import Hdf5MetadataError
+
+    def fake_read_slice(_path: str, dataset_path: str, *, start: int = 0, length: int = 512):
+        del start, length
+        if dataset_path == "/data/demo_0/states":
+            return SimpleNamespace(
+                values=(1.0, 2.0, 3.0, 4.0), shape=(2, 2), dtype="float32", length=2
+            )
+        if dataset_path == "/data/demo_0/actions":
+            return SimpleNamespace(values=(0.1, 0.2), shape=(2, 1), dtype="float32", length=2)
+        if dataset_path == "/data/demo_0/user_info/0/timestamp":
+            return SimpleNamespace(values=(0.0, 0.05), shape=(2,), dtype="float64", length=2)
+        raise Hdf5MetadataError("数据集不存在")
+
+    result = extract_robomimic_demo(
+        read_slice=fake_read_slice,
+        file_path="dummy.hdf5",
+        demo_index=0,
+        layout=LAYOUTS[0],
+    )
+    obs = result["observations"]
+    acts = result["actions"]
+    assert isinstance(obs, list) and isinstance(acts, list)
+    assert [item["timestamp_ns"] for item in obs] == [0, 50_000_000]
+    assert [item["timestamp_ns"] for item in acts] == [0, 50_000_000]
