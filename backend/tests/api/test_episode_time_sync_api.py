@@ -300,3 +300,89 @@ def test_episode_time_sync_report_aggregates_db_frames(
     body = response.json()
     assert len(body["streams"]) == 2
     assert {s["stream_id"] for s in body["streams"]} == {"cam_top", "cam_wrist"}
+
+
+_CROSS_MODAL_PATH = "/episodes/cross-modal-sync-error"
+
+
+def _cross_url(project_id: Any) -> str:
+    return f"/api/v1/projects/{project_id}{_CROSS_MODAL_PATH}"
+
+
+def test_cross_modal_sync_error_aligned(editor: tuple[Any, ApiIds]) -> None:
+    client, ids = editor
+    # 3 帧，每帧 100ms，video 相对 state 恒定超前 2ms
+    payload = {
+        "video_timestamps_ns": [102_000_000, 202_000_000, 302_000_000],
+        "state_timestamps_ns": [100_000_000, 200_000_000, 300_000_000],
+        "pairing_mode": "INDEX",
+    }
+    response = client.post(_cross_url(ids.project_a), json=payload)
+    assert response.status_code == 200, response.text
+    data = response.json()
+
+    assert data["status"] == "ALIGNED"
+    assert data["paired_count"] == 3
+    assert data["min_abs_error_ns"] == 2_000_000
+    assert data["max_abs_error_ns"] == 2_000_000
+    assert data["mean_abs_error_ns"] == 2_000_000.0
+    assert data["p50_abs_error_ns"] == 2_000_000
+    assert data["p95_abs_error_ns"] == 2_000_000
+    assert data["p99_abs_error_ns"] == 2_000_000
+    assert data["mean_signed_error_ns"] == 2_000_000.0
+    assert data["drift_slope_ppm"] == 0.0
+    assert data["issues"] == []
+
+
+def test_cross_modal_sync_error_exceeded_with_drift(editor: tuple[Any, ApiIds]) -> None:
+    client, ids = editor
+    # 误差线性增长：0ms, 30ms, 60ms (> 40ms 默认阈值)
+    payload = {
+        "video_timestamps_ns": [0, 1_030_000_000, 2_060_000_000],
+        "state_timestamps_ns": [0, 1_000_000_000, 2_000_000_000],
+    }
+    response = client.post(_cross_url(ids.project_a), json=payload)
+    assert response.status_code == 200, response.text
+    data = response.json()
+
+    assert data["status"] == "EXCEEDED"
+    assert "ERROR_EXCEEDED" in data["issues"]
+    assert data["max_abs_error_ns"] == 60_000_000
+    assert data["drift_slope_ppm"] is not None
+    assert data["drift_slope_ppm"] > 0
+
+
+def test_cross_modal_sync_error_unknown_on_empty_or_mismatch(editor: tuple[Any, ApiIds]) -> None:
+    client, ids = editor
+    resp_empty = client.post(
+        _cross_url(ids.project_a),
+        json={"video_timestamps_ns": [], "state_timestamps_ns": [0]},
+    )
+    assert resp_empty.status_code == 200
+    assert resp_empty.json()["status"] == "UNKNOWN"
+    assert "NO_SAMPLES" in resp_empty.json()["issues"]
+
+    resp_mismatch = client.post(
+        _cross_url(ids.project_a),
+        json={"video_timestamps_ns": [0, 100], "state_timestamps_ns": [0]},
+    )
+    assert resp_mismatch.status_code == 200
+    assert resp_mismatch.json()["status"] == "UNKNOWN"
+    assert "LENGTH_MISMATCH" in resp_mismatch.json()["issues"]
+
+
+def test_cross_modal_sync_error_nearest_mode(editor: tuple[Any, ApiIds]) -> None:
+    client, ids = editor
+    payload = {
+        "video_timestamps_ns": [10_000_000, 110_000_000],
+        "state_timestamps_ns": [0, 12_000_000, 108_000_000, 200_000_000],
+        "pairing_mode": "NEAREST",
+    }
+    response = client.post(_cross_url(ids.project_a), json=payload)
+    assert response.status_code == 200, response.text
+    data = response.json()
+
+    assert data["status"] == "ALIGNED"
+    assert data["pairing_mode"] == "NEAREST"
+    assert data["paired_count"] == 2
+    assert data["max_abs_error_ns"] == 2_000_000

@@ -939,3 +939,39 @@ StreamSyncAnalysis:
     issues: {type: array, items: {type: string}}
     base: {$ref: "#/StreamSyncBase"}
     streams: {type: array, items: {$ref: "#/StreamSyncStreamDetail"}}
+
+CrossModalErrorRequest:
+  type: object
+  additionalProperties: false
+  required: [video_timestamps_ns, state_timestamps_ns]
+  properties:
+    video_timestamps_ns:
+      type: array
+      items: {type: integer, format: int64}
+    state_timestamps_ns:
+      type: array
+      items: {type: integer, format: int64}
+    pairing_mode:
+      type: string
+      enum: [INDEX, NEAREST]
+      default: INDEX
+CrossModalErrorReport:
+  type: object
+  additionalProperties: false
+  required: [status, pairing_mode, tolerance_ns, video_count, state_count, paired_count, min_abs_error_ns, max_abs_error_ns, mean_abs_error_ns, p50_abs_error_ns, p95_abs_error_ns, p99_abs_error_ns, mean_signed_error_ns, drift_slope_ppm, issues]
+  properties:
+    status: {type: string, enum: [ALIGNED, EXCEEDED, UNKNOWN]}
+    pairing_mode: {type: string, enum: [INDEX, NEAREST]}
+    tolerance_ns: {type: integer}
+    video_count: {type: integer}
+    state_count: {type: integer}
+    paired_count: {type: integer}
+    min_abs_error_ns: {type: [integer, "null"]}
+    max_abs_error_ns: {type: [integer, "null"]}
+    mean_abs_error_ns: {type: [number, "null"]}
+    p50_abs_error_ns: {type: [integer, "null"]}
+    p95_abs_error_ns: {type: [integer, "null"]}
+    p99_abs_error_ns: {type: [integer, "null"]}
+    mean_signed_error_ns: {type: [number, "null"]}
+    drift_slope_ppm: {type: [number, "null"]}
+    issues: {type: array, items: {type: string}}

@@ -723,3 +723,35 @@ episodeTimeSyncAnalysis:
       "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
       "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
       "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
+
+episodeCrossModalSyncError:
+  parameters:
+    - $ref: "../openapi.yaml#/components/parameters/ProjectId"
+    - name: tolerance_ns
+      in: query
+      required: false
+      schema: {type: integer, minimum: 0, maximum: 10000000000, default: 40000000}
+      description: 跨模态最大允许时间误差阈值（纳秒，默认 40ms）
+  post:
+    operationId: analyzeCrossModalSyncError
+    tags: [episodes]
+    summary: 跨模态时间误差分布分析（纯计算，不落库，V61-007）
+    description: |
+      计算视频帧 PTS 序列与状态/动作流时间戳序列之间的逐帧偏差分布
+      （min/max/mean/P50/P95/P99、有符号系统偏移、漂移斜率 ppm）。
+      任一序列为空或 INDEX 模式下长度不等返回 UNKNOWN，不强行拟合。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: "../openapi.yaml#/components/schemas/CrossModalErrorRequest"}
+    responses:
+      "200":
+        description: 跨模态时间误差分布报告
+        content:
+          application/json:
+            schema: {$ref: "../openapi.yaml#/components/schemas/CrossModalErrorReport"}
+      "401": {$ref: "../openapi.yaml#/components/responses/Unauthorized"}
+      "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
+      "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
+      "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
