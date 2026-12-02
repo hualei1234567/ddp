@@ -1,4 +1,4 @@
 {
-  "apiBase": "https://notes-late-builders-professionals.trycloudflare.com",
+  "apiBase": "https://api.ddp.online",
   "note": "后端公网地址。Quick Tunnel 重启后会变化；改这里并提交即可，无需重建前端。"
 }
