@@ -33,10 +33,14 @@ function errorText(error: unknown): string {
   if (error instanceof ApiError) {
     return error.message;
   }
-  if (error instanceof Error && error.message) {
-    return error.message;
+  const base = currentApiBase() || "默认后端地址";
+  if (error instanceof TypeError || (error instanceof Error && /fetch|network|failed/i.test(error.message))) {
+    return `无法连接后端服务（当前目标：${base}）。请确认后端已启动，或展开下方「连接设置（后端地址）」修改为 http://localhost:8000 / 清空以恢复默认。`;
   }
-  return "无法连接服务，请检查网络或稍后重试。";
+  if (error instanceof Error && error.message) {
+    return `${error.message}（当前后端：${base}）`;
+  }
+  return `无法连接后端服务（当前目标：${base}），请检查网络或展开下方「连接设置」核对后端地址。`;
 }
 
 export default function LoginPage() {
@@ -87,7 +91,10 @@ export default function LoginPage() {
       <Form.Item
         label="密码"
         name="password"
-        rules={[{ required: true, message: "请输入密码" }]}
+        rules={[
+          { required: true, message: "请输入密码" },
+          { min: 10, message: "密码至少需要 10 个字符" },
+        ]}
       >
         <Input.Password autoComplete="current-password" placeholder="至少 10 个字符" />
       </Form.Item>
