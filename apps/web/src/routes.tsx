@@ -22,6 +22,7 @@ import AnnotationMyTasksPage from "./pages/annotation/AnnotationMyTasksPage";
 import AnnotationTaskListPage from "./pages/annotation/AnnotationTaskListPage";
 import AnnotationWorkbenchPage from "./pages/annotation/AnnotationWorkbenchPage";
 import AnnotationWorkloadPage from "./pages/annotation/AnnotationWorkloadPage";
+import AtomicSkillLibraryPage from "./pages/annotation/AtomicSkillLibraryPage";
 import AnalyticsPage from "./pages/analytics/AnalyticsPage";
 import UsersPage from "./pages/admin/UsersPage";
 import AuditLogListPage from "./pages/audit/AuditLogListPage";
@@ -210,6 +211,7 @@ export default function AppRoutes() {
           element={<AnnotationSubmissionPage />}
         />
         <Route path="annotation/workload" element={<AnnotationWorkloadPage />} />
+        <Route path="annotation/atomic-skills" element={<AtomicSkillLibraryPage />} />
         <Route path="annotation/reviews" element={<AnnotationReviewQueuePage />} />
         <Route
           path="annotation/arbitrations"

@@ -16,6 +16,7 @@ from app.api.v1 import (
     annotation_prm,
     annotation_skill_routes,
     asset_catalog_routes,
+    atomic_skills,
     audit_log_routes,
     auth_routes,
     calibration_profiles,
@@ -99,6 +100,8 @@ api_router.include_router(annotation_dedup_routes.router)
 api_router.include_router(annotation_honeypot_routes.router)
 # 技能标签写入（V52-033）：owner/本人口径的人员技能档案治理端点。
 api_router.include_router(annotation_skill_routes.router)
+# 原子技能库与标注原子动作选择（独立可扩展专家库 + 帧率区间关联）。
+api_router.include_router(atomic_skills.router)
 # 统一资产目录（N5-001）：只读跨资源检索，不替代各资源列表。
 api_router.include_router(asset_catalog_routes.router)
 api_router.include_router(dataset_routes.router)

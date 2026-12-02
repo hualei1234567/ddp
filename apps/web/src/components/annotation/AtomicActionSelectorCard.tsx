@@ -1,0 +1,302 @@
+import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import {
+  Alert,
+  Button,
+  Card,
+  Input,
+  InputNumber,
+  List,
+  Select,
+  Space,
+  Tag,
+  Typography,
+  message,
+} from "antd";
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  atomicSkillsApi,
+  type AnnotationAtomicAction,
+  type AtomicSkill,
+  type IntervalOverlapWarning,
+} from "../../services/atomicSkills";
+
+interface Props {
+  projectId: string;
+  targetId: string;
+  targetType?: "ASSIGNMENT" | "EPISODE" | "RECORD";
+  disabled?: boolean;
+}
+
+export default function AtomicActionSelectorCard({
+  projectId,
+  targetId,
+  targetType = "ASSIGNMENT",
+  disabled = false,
+}: Props) {
+  const [searchText, setSearchText] = useState("");
+  const [fpsMin, setFpsMin] = useState<number>(15);
+  const [fpsMax, setFpsMax] = useState<number>(30);
+  const [minInclusive, setMinInclusive] = useState<boolean>(true);
+  const [maxInclusive, setMaxInclusive] = useState<boolean>(true);
+  const [selectedSkillId, setSelectedSkillId] = useState<string | undefined>();
+  const [notes, setNotes] = useState("");
+
+  const [skills, setSkills] = useState<AtomicSkill[]>([]);
+  const [bindings, setBindings] = useState<AnnotationAtomicAction[]>([]);
+  const [warnings, setWarnings] = useState<IntervalOverlapWarning[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const fpsError =
+    fpsMin <= 0 || fpsMax <= 0
+      ? "帧率上下限必须大于 0"
+      : fpsMin > fpsMax
+        ? "帧率下限不能大于上限"
+        : fpsMin === fpsMax && (!minInclusive || !maxInclusive)
+          ? "上下限相等时必须为闭区间 [x, x]"
+          : null;
+
+  const loadSkills = useCallback(async () => {
+    if (fpsError) return;
+    try {
+      const res = await atomicSkillsApi.listSkills(projectId, {
+        q: searchText || undefined,
+        enabled: true,
+        fps_min: fpsMin,
+        fps_max: fpsMax,
+        fps_min_inclusive: minInclusive,
+        fps_max_inclusive: maxInclusive,
+      });
+      setSkills(res.items);
+    } catch {
+      // 忽略静默加载错误
+    }
+  }, [projectId, searchText, fpsMin, fpsMax, minInclusive, maxInclusive, fpsError]);
+
+  const loadBindings = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await atomicSkillsApi.listBindings(projectId, targetId, targetType);
+      setBindings(res.items);
+      setWarnings(res.interval_overlap_warnings);
+    } catch {
+      // 忽略
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId, targetId, targetType]);
+
+  useEffect(() => {
+    void loadSkills();
+  }, [loadSkills]);
+
+  useEffect(() => {
+    void loadBindings();
+  }, [loadBindings]);
+
+  const selectedSkill = skills.find((s) => s.skill_id === selectedSkillId);
+
+  const handleBind = async () => {
+    if (!selectedSkillId || fpsError) return;
+    setSubmitting(true);
+    try {
+      await atomicSkillsApi.bindAction(projectId, {
+        target_type: targetType,
+        target_id: targetId,
+        skill_id: selectedSkillId,
+        fps_interval: {
+          min_fps: fpsMin,
+          max_fps: fpsMax,
+          min_inclusive: minInclusive,
+          max_inclusive: maxInclusive,
+        },
+        notes: notes.trim() || undefined,
+      });
+      message.success("已关联原子动作与帧率区间");
+      setNotes("");
+      await loadBindings();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "关联失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (bindingId: string) => {
+    try {
+      await atomicSkillsApi.deleteBinding(projectId, bindingId);
+      message.success("已移除关联");
+      await loadBindings();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "移除失败");
+    }
+  };
+
+  return (
+    <Card
+      size="small"
+      title="原子动作与帧率区间标注"
+      style={{ marginTop: 16 }}
+      extra={<Tag color="blue">{bindings.length} 条已关联</Tag>}
+    >
+      <Space direction="vertical" style={{ width: "100%" }} size="middle">
+        <Space wrap>
+          <Typography.Text strong>帧率区间 (fps):</Typography.Text>
+          <Select
+            size="small"
+            value={minInclusive}
+            onChange={setMinInclusive}
+            disabled={disabled}
+            options={[
+              { label: "[ 闭", value: true },
+              { label: "( 开", value: false },
+            ]}
+          />
+          <InputNumber
+            size="small"
+            min={0.1}
+            step={1}
+            value={fpsMin}
+            disabled={disabled}
+            onChange={(v) => setFpsMin(Number(v ?? 1))}
+            placeholder="下限"
+          />
+          <span>~</span>
+          <InputNumber
+            size="small"
+            min={0.1}
+            step={1}
+            value={fpsMax}
+            disabled={disabled}
+            onChange={(v) => setFpsMax(Number(v ?? 30))}
+            placeholder="上限"
+          />
+          <Select
+            size="small"
+            value={maxInclusive}
+            onChange={setMaxInclusive}
+            disabled={disabled}
+            options={[
+              { label: "] 闭", value: true },
+              { label: ") 开", value: false },
+            ]}
+          />
+        </Space>
+
+        {fpsError && <Alert type="error" showIcon message={fpsError} />}
+
+        <Space wrap style={{ width: "100%" }}>
+          <Input
+            size="small"
+            style={{ width: 200 }}
+            placeholder="按动作名称 / ID 搜索"
+            value={searchText}
+            disabled={disabled}
+            onChange={(e) => setSearchText(e.target.value)}
+            allowClear
+          />
+          <Select
+            size="small"
+            style={{ minWidth: 280 }}
+            placeholder="选择适配当前帧率区间的原子动作"
+            value={selectedSkillId}
+            disabled={disabled || Boolean(fpsError)}
+            onChange={setSelectedSkillId}
+            allowClear
+            options={skills.map((s) => ({
+              value: s.skill_id,
+              label: `${s.name} (${s.action_id} v${s.version}) · ${s.fps_interval.label}${
+                s.match_level === "PARTIAL_OVERLAP" ? " [部分重叠]" : ""
+              }`,
+            }))}
+          />
+          <Input
+            size="small"
+            style={{ width: 180 }}
+            placeholder="备注（可选）"
+            value={notes}
+            disabled={disabled}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+          <Button
+            size="small"
+            type="primary"
+            icon={<PlusOutlined />}
+            loading={submitting}
+            disabled={disabled || !selectedSkillId || Boolean(fpsError)}
+            onClick={() => void handleBind()}
+          >
+            关联动作
+          </Button>
+        </Space>
+
+        {selectedSkill && (
+          <Alert
+            type={selectedSkill.match_level === "PARTIAL_OVERLAP" ? "warning" : "info"}
+            showIcon
+            message={`${selectedSkill.name}（${selectedSkill.action_id} v${selectedSkill.version} · 专家：${selectedSkill.expert_key}）`}
+            description={
+              <>
+                <div>{selectedSkill.description || "无额外功能描述"}</div>
+                {selectedSkill.overlap_warning && (
+                  <div style={{ marginTop: 4 }}>{selectedSkill.overlap_warning}</div>
+                )}
+              </>
+            }
+          />
+        )}
+
+        {warnings.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            message="检测到帧率区间重叠"
+            description={warnings.map((w, idx) => (
+              <div key={idx}>{w.message}</div>
+            ))}
+          />
+        )}
+
+        <List
+          size="small"
+          loading={loading}
+          locale={{ emptyText: "暂未关联原子动作" }}
+          dataSource={bindings}
+          renderItem={(item) => (
+            <List.Item
+              actions={
+                disabled
+                  ? []
+                  : [
+                      <Button
+                        key="del"
+                        type="link"
+                        danger
+                        size="small"
+                        icon={<DeleteOutlined />}
+                        onClick={() => void handleDelete(item.binding_id)}
+                      >
+                        移除
+                      </Button>,
+                    ]
+              }
+            >
+              <Space wrap>
+                <Typography.Text strong>{item.skill_name}</Typography.Text>
+                <Tag>{item.action_id} v{item.skill_version}</Tag>
+                <Tag color="geekblue">{item.fps_interval.label}</Tag>
+                <Tag color={item.match_level === "EXACT_COVER" ? "green" : "orange"}>
+                  {item.match_level === "EXACT_COVER" ? "完全覆盖" : "部分重叠"}
+                </Tag>
+                {item.notes && (
+                  <Typography.Text type="secondary">{item.notes}</Typography.Text>
+                )}
+              </Space>
+            </List.Item>
+          )}
+        />
+      </Space>
+    </Card>
+  );
+}
