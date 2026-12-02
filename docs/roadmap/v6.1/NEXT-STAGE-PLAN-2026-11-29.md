@@ -55,7 +55,7 @@
 |---|---|---|
 | V61-020 真机 Pilot | 无硬件 | SO-101 单臂 + 1 路相机 + SDK 授权 |
 | V61-025 GPU | 无 CUDA | GPU 机器或云 GPU |
-| `www.ddp.online` | 域名 NS 未切 | 在注册商处改 NS 为 Cloudflare 分配值 |
+| `www.ddp.online` / `api.ddp.online` | 待办（域名暂未购买） | 后续购买自定义域名后，将 NS 改为 Cloudflare 分配值并启用已预置的 Named Tunnel（`ddp-api`）；当前统一使用 `https://ddp-web.pages.dev/` + Quick Tunnel |
 
 ---
 
