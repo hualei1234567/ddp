@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 56 张卡片**：DRAFT 0 / ACTIVE 56 / SUPERSEDED 0 / DEPRECATED 0
+**总计 57 张卡片**：DRAFT 0 / ACTIVE 57 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 56 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 57 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（43）
+## INC · 事故与缺陷复盘（44）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -79,6 +79,7 @@
 | [MEM-INC-041](incidents/MEM-INC-041-naive-datetime-window-never-matches.md) | 时间窗聚合用 naive datetime，SQLite 上永远查不到数据 | ACTIVE | 1 | `datetime`, `silent-zero`, `sql-window`, `sqlite`, `timezone` |
 | [MEM-INC-042](incidents/MEM-INC-042-test-client-missing-storage-double.md) | 测试没注入对象存储替身，用例打到真实 S3 后报「存储不可用」 | ACTIVE | 1 | `ci-only-failure`, `dependency-injection`, `false-negative`, `object-storage`, `testing` |
 | [MEM-INC-043](incidents/MEM-INC-043-env-var-name-typo-silently-ignored.md) | 环境变量名写错导致「无法注册」，且 TestClient 全绿掩盖了它 | ACTIVE | 1 | `cors`, `csp`, `deployment`, `dns`, `env-var`, `false-negative`, `launchd`, `silent-failure` |
+| [MEM-INC-044](incidents/MEM-INC-044-contract-required-parity-and-deprecated-422.md) | 新端点两个隐性坑：契约 required 与 Pydantic 默认值不一致致 parity 失败；starlette 弃用常量致 500 | ACTIVE | 1 | `contract-parity`, `openapi`, `pydantic`, `starlette`, `validation-error` |
 
 ## CHG · 变更记录（4）
 
@@ -169,6 +170,7 @@
 - `contract`：MEM-INC-006, MEM-INC-008
 - `contract-drift`：MEM-INC-033, MEM-INC-039
 - `contract-first`：MEM-INC-016
+- `contract-parity`：MEM-INC-044
 - `contract-strategy`：MEM-SOP-003
 - `contracts`：MEM-INC-035
 - `cors`：MEM-INC-043
@@ -261,7 +263,7 @@
 - `nosemgrep`：MEM-SOP-004
 - `object-storage`：MEM-INC-042
 - `off-by-n`：MEM-INC-010
-- `openapi`：MEM-INC-015, MEM-INC-017, MEM-INC-035
+- `openapi`：MEM-INC-015, MEM-INC-017, MEM-INC-035, MEM-INC-044
 - `optimistic-lock`：MEM-INC-011, MEM-INC-031
 - `outbound`：MEM-INC-028
 - `outbox`：MEM-CHG-001, MEM-INC-001, MEM-INC-003, MEM-INC-027, MEM-OPS-002
@@ -287,6 +289,7 @@
 - `processing-pipeline`：MEM-INC-033
 - `processing-run`：MEM-INC-011, MEM-INC-012
 - `projection`：MEM-INC-006, MEM-INC-007
+- `pydantic`：MEM-INC-044
 - `pytest`：MEM-INC-019, MEM-INC-032
 - `query-count`：MEM-INC-024
 - `raw_asset`：MEM-INC-001
@@ -334,6 +337,7 @@
 - `sqlite`：MEM-INC-013, MEM-INC-018, MEM-INC-020, MEM-INC-022, MEM-INC-029, MEM-INC-041
 - `ssrf`：MEM-INC-028, MEM-SOP-004
 - `stage`：MEM-INC-012
+- `starlette`：MEM-INC-044
 - `stats`：MEM-CHG-004
 - `status`：MEM-INC-003, MEM-REQ-001
 - `stream-extraction`：MEM-INC-012
@@ -363,6 +367,7 @@
 - `uuid`：MEM-INC-040
 - `v1.1`：MEM-INC-014
 - `v21`：MEM-CHG-002
+- `validation-error`：MEM-INC-044
 - `verification`：MEM-INC-036
 - `version-bump`：MEM-INC-015, MEM-INC-035, MEM-SOP-002
 - `version-conflict`：MEM-INC-011, MEM-INC-031
