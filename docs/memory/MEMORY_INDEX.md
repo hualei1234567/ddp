@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 55 张卡片**：DRAFT 0 / ACTIVE 55 / SUPERSEDED 0 / DEPRECATED 0
+**总计 56 张卡片**：DRAFT 0 / ACTIVE 56 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 55 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 56 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（42）
+## INC · 事故与缺陷复盘（43）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -78,6 +78,7 @@
 | [MEM-INC-040](incidents/MEM-INC-040-export-frame-asset-id-type-mismatch.md) | 领域层 `FrameLocator.asset_id` 是字符串，与条目里的 UUID 比较永远不相等 | ACTIVE | 1 | `domain-boundary`, `export`, `silent-failure`, `type-mismatch`, `uuid` |
 | [MEM-INC-041](incidents/MEM-INC-041-naive-datetime-window-never-matches.md) | 时间窗聚合用 naive datetime，SQLite 上永远查不到数据 | ACTIVE | 1 | `datetime`, `silent-zero`, `sql-window`, `sqlite`, `timezone` |
 | [MEM-INC-042](incidents/MEM-INC-042-test-client-missing-storage-double.md) | 测试没注入对象存储替身，用例打到真实 S3 后报「存储不可用」 | ACTIVE | 1 | `ci-only-failure`, `dependency-injection`, `false-negative`, `object-storage`, `testing` |
+| [MEM-INC-043](incidents/MEM-INC-043-env-var-name-typo-silently-ignored.md) | 环境变量名写错导致「无法注册」，且 TestClient 全绿掩盖了它 | ACTIVE | 1 | `cors`, `csp`, `deployment`, `dns`, `env-var`, `false-negative`, `launchd`, `silent-failure` |
 
 ## CHG · 变更记录（4）
 
@@ -170,7 +171,9 @@
 - `contract-first`：MEM-INC-016
 - `contract-strategy`：MEM-SOP-003
 - `contracts`：MEM-INC-035
+- `cors`：MEM-INC-043
 - `count-shape`：MEM-CHG-004
+- `csp`：MEM-INC-043
 - `data-fabrication`：MEM-INC-010
 - `data-fix`：MEM-CHG-001
 - `datetime`：MEM-INC-021, MEM-INC-041
@@ -179,9 +182,11 @@
 - `decimal`：MEM-INC-021
 - `dependency-injection`：MEM-INC-042
 - `dependency-lock`：MEM-INC-025
+- `deployment`：MEM-INC-043
 - `deserialization`：MEM-INC-014
 - `dialect`：MEM-INC-013
 - `dispatch`：MEM-INC-003
+- `dns`：MEM-INC-043
 - `domain-boundary`：MEM-INC-040
 - `domain-invariant`：MEM-INC-022
 - `down-revision`：MEM-INC-018
@@ -192,10 +197,11 @@
 - `edge-agent`：MEM-INC-031
 - `enum`：MEM-DEC-001, MEM-INC-012
 - `env-state`：MEM-CHG-002
+- `env-var`：MEM-INC-043
 - `export`：MEM-CHG-002, MEM-INC-040
 - `fake-drift`：MEM-INC-031
 - `false-failure`：MEM-INC-034
-- `false-negative`：MEM-INC-042
+- `false-negative`：MEM-INC-042, MEM-INC-043
 - `false-positive`：MEM-SOP-004
 - `feature-naming`：MEM-CHG-002
 - `filterwarnings`：MEM-INC-019
@@ -226,6 +232,7 @@
 - `json-schema`：MEM-INC-014
 - `jsonb`：MEM-INC-021
 - `jsonl`：MEM-CHG-004
+- `launchd`：MEM-INC-043
 - `lazy-import`：MEM-INC-030
 - `least-privilege`：MEM-INC-028
 - `lerobot`：MEM-CHG-002, MEM-CHG-003, MEM-CHG-004, MEM-REQ-001
@@ -311,7 +318,7 @@
 - `session`：MEM-INC-006
 - `sha256`：MEM-INC-004, MEM-SOP-001
 - `shape`：MEM-INC-010
-- `silent-failure`：MEM-INC-002, MEM-INC-040
+- `silent-failure`：MEM-INC-002, MEM-INC-040, MEM-INC-043
 - `silent-loss`：MEM-INC-035
 - `silent-skip`：MEM-INC-033
 - `silent-zero`：MEM-INC-041
