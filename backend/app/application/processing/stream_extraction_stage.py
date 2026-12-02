@@ -96,6 +96,43 @@ def stream_artifact_key(project_id: UUID, run_id: UUID, layout_id: str, index: i
     return f"processing-run/{project_id}/{run_id}/streams/{layout_id}/{index:04d}.ndjson"
 
 
+def _read_demo_timestamps_ns(
+    read_slice: Any,
+    file_path: str,
+    demo_group: str,
+    layout: Hdf5Layout,
+    max_frames: int,
+) -> list[int] | None:
+    """读取布局声明的逐帧时间戳（秒转纳秒，或直接纳秒整型）；缺失则返回 None。"""
+    if not layout.timestamp_dataset:
+        return None
+    ts_path = (
+        layout.timestamp_dataset
+        if layout.timestamp_dataset.startswith("/")
+        else f"/{demo_group}/{layout.timestamp_dataset}"
+    )
+    ts_slice = _safe_slice(read_slice, file_path, ts_path, max_frames)
+    if ts_slice is None:
+        return None
+    values, shape, _dtype, rows = ts_slice
+    if rows <= 0:
+        return None
+    width = _row_width(shape)
+    result: list[int] = []
+    for index in range(rows):
+        raw = values[index * width]
+        if isinstance(raw, bool) or not isinstance(raw, int | float):
+            return None
+        val = float(raw)
+        # 若绝对值 >= 1e12 视为已是纳秒，否则视为秒并换算为纳秒
+        result.append(
+            int(raw)
+            if abs(val) >= 1e12 and isinstance(raw, int)
+            else int(round(val * 1_000_000_000))
+        )
+    return result
+
+
 def extract_robomimic_demo(
     *,
     read_slice: Any,
@@ -116,6 +153,7 @@ def extract_robomimic_demo(
     streams: list[dict[str, object]] = []
     observations: list[dict[str, object]] = []
     actions: list[dict[str, object]] | None = None
+    timestamps_ns = _read_demo_timestamps_ns(read_slice, file_path, demo_group, layout, max_frames)
 
     if layout.observation_dataset:
         obs = _safe_slice(
@@ -145,7 +183,9 @@ def extract_robomimic_demo(
                         "stream_id": stream_id,
                         "frame_index": index,
                         "values": list(chunk),
-                        "timestamp_ns": None,
+                        "timestamp_ns": timestamps_ns[index]
+                        if timestamps_ns is not None and index < len(timestamps_ns)
+                        else None,
                         "dtype": dtype,
                         "shape": list(shape[1:]),
                         "validity": "VALID",
@@ -181,7 +221,9 @@ def extract_robomimic_demo(
                         "action_id": f"{demo_group}/act/{index}",
                         "frame_index": index,
                         "values": list(chunk),
-                        "timestamp_ns": None,
+                        "timestamp_ns": timestamps_ns[index]
+                        if timestamps_ns is not None and index < len(timestamps_ns)
+                        else None,
                         "dtype": dtype,
                         "shape": list(shape[1:]),
                         "action_type": "END_EFFECTOR_DELTA",
