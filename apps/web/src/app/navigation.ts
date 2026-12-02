@@ -182,6 +182,13 @@ export const navSections: NavSection[] = [
         available: true,
       },
       {
+        path: "/annotation/atomic-skills",
+        label: "原子技能库",
+        description: "可扩展的原子技能专家库，管理原子动作、适用帧率区间、版本与扩展配置。",
+        icon: createElement(TagsOutlined),
+        available: true,
+      },
+      {
         // 后端 N4 质量能力（黄金集 / 抽检 / IAA / 提交质量检查）早已就绪，
         // 此前导航写成 available:false，用户永远进不到这些页面。
         path: "/quality",
