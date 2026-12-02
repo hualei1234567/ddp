@@ -182,9 +182,7 @@ export default function LoginPage() {
 
   const items = [
     { key: "login", label: "账号登录", children: loginForm },
-    ...(config?.registration_open
-      ? [{ key: "register", label: "注册账号", children: registerForm }]
-      : []),
+    { key: "register", label: "注册账号", children: registerForm },
     { key: "token", label: "运维令牌", children: tokenForm },
   ];
 

@@ -22,9 +22,11 @@
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
 
 from app.api.deps import get_project_scope
 from app.core.errors import ValidationFailedError
@@ -39,6 +41,8 @@ from app.domain.episodes.sync_drift import (
     SyncDriftError,
 )
 from app.domain.identity.models import ProjectScope
+from app.infrastructure.db.session import get_session
+from app.infrastructure.repositories.video_frames import SqlVideoFrameRepository
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["episodes"])
 
@@ -240,6 +244,50 @@ def evaluate_episode_time_sync(
             except SyncDriftError as exc:
                 raise ValidationFailedError(str(exc)) from exc
             profiles[item.stream_id] = profile
+
+    try:
+        report = analyze_stream_sync(windows, profiles, tolerance_ns=tolerance_ns)
+    except SyncDriftError as exc:
+        raise ValidationFailedError(str(exc)) from exc
+
+    return StreamSyncAnalysisOut.model_validate(report.to_payload())
+
+
+@router.get(
+    "/episodes/{episode_id}/time-sync-report",
+    response_model=StreamSyncAnalysisOut,
+    summary="已入库 Episode 多流时间同步自动聚合分析（只读）",
+)
+def get_episode_time_sync_report(
+    episode_id: UUID,
+    scope: ReadScope,
+    session: Annotated[Session, Depends(get_session)],
+    tolerance_ns: Annotated[int, Query(ge=0, le=10_000_000_000)] = DEFAULT_TOLERANCE_NS,
+) -> StreamSyncAnalysisOut:
+    """自动聚合已入库 Episode 的多路归一化视频帧时间窗口，返回同步误差分布报告。"""
+    repo = SqlVideoFrameRepository(session)
+    stats = repo.aggregate_stream_windows(scope, episode_id)
+    if not stats:
+        raise ValidationFailedError(
+            "该 Episode 暂无足够的可分析时间流（需至少 1 路含 2 个及以上已归一化时间戳的帧流）"
+        )
+
+    windows: list[StreamWindow] = []
+    profiles: dict[str, StreamSyncProfile] = {}
+    for item in stats:
+        try:
+            windows.append(
+                StreamWindow(
+                    stream_id=item.stream_id,
+                    start_time_ns=item.start_time_ns,
+                    end_time_ns=item.end_time_ns,
+                )
+            )
+            profiles[item.stream_id] = StreamSyncProfile(
+                declared_frame_count=item.frame_count,
+            )
+        except SyncDriftError as exc:
+            raise ValidationFailedError(str(exc)) from exc
 
     try:
         report = analyze_stream_sync(windows, profiles, tolerance_ns=tolerance_ns)

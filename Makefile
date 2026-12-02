@@ -23,7 +23,7 @@ venv:
 	$(PIP) install -r backend/requirements-dev.lock
 
 infra-up:
-	docker compose up -d postgres redis minio minio-init
+	docker compose up -d postgres redis minio
 
 infra-down:
 	docker compose down

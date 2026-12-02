@@ -185,3 +185,28 @@ def get_raw_asset_download_url(
 def _request_id(request: Request) -> str | None:
     value = getattr(request.state, "request_id", None)
     return value if isinstance(value, str) else None
+
+
+@router.get(
+    "/projects/{project_id}/training-runs/{training_run_id}/lineage",
+    response_model=LineageResponse,
+    summary="查询 TrainingRun 维度多模态血缘（V61-022）",
+)
+def get_training_run_lineage(
+    training_run_id: UUID,
+    scope: PathReadScope,
+    use_cases: EpisodeUseCasesDep,
+    direction: Direction = "reverse",
+    depth: Annotated[int, Query(ge=1, le=5)] = 2,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> LineageResponse:
+    trace = use_cases.lineage.trace(
+        scope,
+        node_type=LineageNodeType.TRAINING_RUN,
+        node_id=training_run_id,
+        direction=to_internal_direction(direction),
+        depth=depth,
+        limit=limit,
+        require_node=False,
+    )
+    return build_lineage_response(trace, direction)

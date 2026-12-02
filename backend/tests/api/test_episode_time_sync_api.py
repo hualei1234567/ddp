@@ -214,3 +214,89 @@ def test_time_sync_analysis_project_isolation(
     }
     response = client_a.post(_url(ids.project_b), json=payload)
     assert response.status_code in {403, 404}
+
+
+def test_episode_time_sync_report_empty_returns_422(
+    api_db: tuple[sessionmaker[Session], ApiIds],
+) -> None:
+    from uuid import uuid4
+
+    factory, ids = api_db
+    client = make_client(factory, ids.viewer_a)
+    response = client.get(f"/api/v1/projects/{ids.project_a}/episodes/{uuid4()}/time-sync-report")
+    assert response.status_code == 422
+
+
+def test_episode_time_sync_report_aggregates_db_frames(
+    api_db: tuple[sessionmaker[Session], ApiIds],
+) -> None:
+    from datetime import UTC, datetime
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from app.infrastructure.db.models.episodes import EpisodeRawAssetModel
+    from app.infrastructure.db.models.video_frame import VideoFrameModel
+    from sqlalchemy import text
+
+    factory, ids = api_db
+    episode_id = uuid4()
+    asset_id = uuid4()
+    now = datetime.now(UTC)
+
+    with factory() as session:
+        session.execute(text("PRAGMA foreign_keys = OFF"))
+        session.add(
+            EpisodeRawAssetModel(
+                project_id=ids.project_a,
+                episode_id=episode_id,
+                asset_id=asset_id,
+                role="PRIMARY",
+                sha256_snapshot="sha256:" + "0" * 64,
+                size_bytes_snapshot=1024,
+            )
+        )
+        # 写入两路视频流：cam_top (0.0 -> 1.0s), cam_wrist (0.005 -> 1.005s)
+        for idx, ts in enumerate((Decimal("0.000000"), Decimal("1.000000"))):
+            session.add(
+                VideoFrameModel(
+                    id=uuid4(),
+                    project_id=ids.project_a,
+                    asset_id=asset_id,
+                    stream_id="cam_top",
+                    frame_index=idx,
+                    pts_seconds=ts,
+                    timestamp_normalized_seconds=ts,
+                    normalize_method="pts_direct",
+                    is_keyframe=(idx == 0),
+                    decode_status="OK",
+                    parser_version="ffprobe/1.0",
+                    created_at=now,
+                )
+            )
+        for idx, ts in enumerate((Decimal("0.005000"), Decimal("1.005000"))):
+            session.add(
+                VideoFrameModel(
+                    id=uuid4(),
+                    project_id=ids.project_a,
+                    asset_id=asset_id,
+                    stream_id="cam_wrist",
+                    frame_index=idx,
+                    pts_seconds=ts,
+                    timestamp_normalized_seconds=ts,
+                    normalize_method="pts_direct",
+                    is_keyframe=(idx == 0),
+                    decode_status="OK",
+                    parser_version="ffprobe/1.0",
+                    created_at=now,
+                )
+            )
+        session.commit()
+
+    client = make_client(factory, ids.viewer_a)
+    response = client.get(
+        f"/api/v1/projects/{ids.project_a}/episodes/{episode_id}/time-sync-report"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["streams"]) == 2
+    assert {s["stream_id"] for s in body["streams"]} == {"cam_top", "cam_wrist"}

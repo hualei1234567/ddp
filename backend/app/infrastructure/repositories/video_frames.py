@@ -47,6 +47,16 @@ class VideoFrameSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class StreamWindowStats:
+    """Episode 单路视频流在数据库中的时间窗口聚合统计。"""
+
+    stream_id: str
+    start_time_ns: int
+    end_time_ns: int
+    frame_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class VideoFramePage:
     """Episode 视频帧索引分页结果。"""
 
@@ -182,3 +192,57 @@ class SqlVideoFrameRepository:
             limit=limit,
             offset=offset,
         )
+
+    def aggregate_stream_windows(
+        self,
+        scope: ProjectScope,
+        episode_id: UUID,
+    ) -> list[StreamWindowStats]:
+        """按 stream_id 聚合已入库 Episode 的归一化视频帧时间窗口（纳秒）。"""
+        asset_ids = tuple(
+            self._session.scalars(
+                select(EpisodeRawAssetModel.asset_id)
+                .where(
+                    EpisodeRawAssetModel.project_id == scope.project_id,
+                    EpisodeRawAssetModel.episode_id == episode_id,
+                )
+                .distinct()
+                .order_by(EpisodeRawAssetModel.asset_id)
+            ).all()
+        )
+        if not asset_ids:
+            return []
+
+        rows = self._session.execute(
+            select(
+                VideoFrameModel.stream_id,
+                func.min(VideoFrameModel.timestamp_normalized_seconds).label("min_ts"),
+                func.max(VideoFrameModel.timestamp_normalized_seconds).label("max_ts"),
+                func.count(VideoFrameModel.id).label("frame_count"),
+            )
+            .where(
+                VideoFrameModel.project_id == scope.project_id,
+                VideoFrameModel.asset_id.in_(asset_ids),
+                VideoFrameModel.timestamp_normalized_seconds.is_not(None),
+            )
+            .group_by(VideoFrameModel.stream_id)
+            .order_by(VideoFrameModel.stream_id)
+        ).all()
+
+        windows: list[StreamWindowStats] = []
+        for row in rows:
+            if row.min_ts is None or row.max_ts is None:
+                continue
+            start_ns = int(Decimal(row.min_ts) * Decimal(1_000_000_000))
+            end_ns = int(Decimal(row.max_ts) * Decimal(1_000_000_000))
+            if end_ns <= start_ns:
+                continue
+            windows.append(
+                StreamWindowStats(
+                    stream_id=row.stream_id,
+                    start_time_ns=start_ns,
+                    end_time_ns=end_ns,
+                    frame_count=int(row.frame_count),
+                )
+            )
+        return windows
