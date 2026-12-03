@@ -7,6 +7,7 @@ import {
   ScissorOutlined,
   StepBackwardOutlined,
   StepForwardOutlined,
+  StopOutlined,
   VideoCameraOutlined,
 } from "@ant-design/icons";
 import {
@@ -16,6 +17,7 @@ import {
   Input,
   Segmented,
   Select,
+  Slider,
   Space,
   Tag,
   Tooltip,
@@ -412,6 +414,49 @@ export default function EpisodeMultiviewAnnotationStudio({
     [fps, durationSeconds],
   );
 
+  const togglePlay = useCallback(() => {
+    setPlaying((p) => {
+      if (!p && playheadSeconds >= durationSeconds) {
+        setPlayheadSeconds(0);
+      }
+      return !p;
+    });
+  }, [playheadSeconds, durationSeconds]);
+
+  // 键盘快捷键：Space 播放/暂停，←/→ 逐帧步进，S 成功帧，F 失败帧
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.code === "Space") {
+        event.preventDefault();
+        togglePlay();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        stepFrame(-1);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        stepFrame(1);
+      } else if (event.key === "s" || event.key === "S") {
+        event.preventDefault();
+        markFrame("success");
+      } else if (event.key === "f" || event.key === "F") {
+        event.preventDefault();
+        markFrame("failure");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [togglePlay, stepFrame, markFrame]);
+
   const visibleCameras = useMemo(() => {
     if (layout === "1x1") return CAMERAS.slice(0, 1);
     if (layout === "1x2") return CAMERAS.slice(0, 2);
@@ -532,9 +577,11 @@ export default function EpisodeMultiviewAnnotationStudio({
         </Space>
       }
     >
-      {/* 1. 多视角同步视图画布 */}
+      {/* 1. 多视角同步视图画布（点击画面可随时切换播放/暂停） */}
       <div
+        onClick={togglePlay}
         style={{
+          cursor: "pointer",
           display: "grid",
           gap: 10,
           gridTemplateColumns: layout === "1x1" ? "1fr" : "1fr 1fr",
@@ -556,13 +603,41 @@ export default function EpisodeMultiviewAnnotationStudio({
         ))}
       </div>
 
+      {/* 1.5 实时 Scrubbing 视频进度拖动条（拖动时画面零延迟实时跟随） */}
+      <div
+        style={{
+          marginTop: 10,
+          padding: "4px 12px 2px",
+          background: "#0f172a",
+          borderRadius: 6,
+        }}
+      >
+        <Slider
+          min={0}
+          max={durationSeconds}
+          step={Number((1 / fps).toFixed(4))}
+          value={playheadSeconds}
+          tooltip={{
+            formatter: (v) =>
+              v === undefined
+                ? ""
+                : `F${Math.round(v * fps)} · ${formatPlaybackClock(v)}`,
+          }}
+          onChange={(val) => {
+            setPlaying(false);
+            setPlayheadSeconds(val);
+          }}
+          style={{ margin: "6px 0" }}
+        />
+      </div>
+
       {/* 2. 播控与 L2/L3 成功帧/失败帧打点工具栏 */}
       <Space
         wrap
         style={{
           width: "100%",
           justifyContent: "space-between",
-          marginTop: 12,
+          marginTop: 10,
           padding: "8px 12px",
           background: "#f8fafc",
           borderRadius: 8,
@@ -574,13 +649,22 @@ export default function EpisodeMultiviewAnnotationStudio({
             type="primary"
             size="small"
             icon={playing ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
-            onClick={() => {
-              if (!playing && playheadSeconds >= durationSeconds) setPlayheadSeconds(0);
-              setPlaying((p) => !p);
-            }}
+            onClick={togglePlay}
           >
-            {playing ? "暂停" : "播放"}
+            {playing ? "暂停 (Space)" : "播放 (Space)"}
           </Button>
+          <Tooltip title="停止并回到第 0 帧">
+            <Button
+              size="small"
+              icon={<StopOutlined />}
+              onClick={() => {
+                setPlaying(false);
+                setPlayheadSeconds(0);
+              }}
+            >
+              停止
+            </Button>
+          </Tooltip>
           <Tooltip title="上一帧">
             <Button size="small" icon={<StepBackwardOutlined />} onClick={() => stepFrame(-1)} />
           </Tooltip>

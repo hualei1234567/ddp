@@ -139,9 +139,11 @@ export default function AnnotationTimeline({
       const ratio = ratioFromEvent(event);
       if (ratio !== null) {
         setCursorRatio(ratio);
+        // 拖动时间轴时实时同步播放头，使上方多视角视频画面零延迟跟随
+        onSeek?.(ratioToSeconds(ratio, durationSeconds));
       }
     },
-    [anchorRatio, ratioFromEvent],
+    [anchorRatio, durationSeconds, onSeek, ratioFromEvent],
   );
 
   const handlePointerUp = useCallback(() => {
