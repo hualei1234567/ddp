@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 57 张卡片**：DRAFT 0 / ACTIVE 57 / SUPERSEDED 0 / DEPRECATED 0
+**总计 58 张卡片**：DRAFT 0 / ACTIVE 58 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 57 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 58 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（44）
+## INC · 事故与缺陷复盘（45）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -80,6 +80,7 @@
 | [MEM-INC-042](incidents/MEM-INC-042-test-client-missing-storage-double.md) | 测试没注入对象存储替身，用例打到真实 S3 后报「存储不可用」 | ACTIVE | 1 | `ci-only-failure`, `dependency-injection`, `false-negative`, `object-storage`, `testing` |
 | [MEM-INC-043](incidents/MEM-INC-043-env-var-name-typo-silently-ignored.md) | 环境变量名写错导致「无法注册」，且 TestClient 全绿掩盖了它 | ACTIVE | 1 | `cors`, `csp`, `deployment`, `dns`, `env-var`, `false-negative`, `launchd`, `silent-failure` |
 | [MEM-INC-044](incidents/MEM-INC-044-make-check-env-and-python312.md) | 本地 make check 受环境污染与 Python 3.12 弃用告警影响 | ACTIVE | 1 | `botocore`, `environment-isolation`, `make-check`, `pytest`, `python312`, `sqlite`, `warning` |
+| [MEM-INC-045](incidents/MEM-INC-045-memory-nebula-service-id.md) | 记忆星云上游服务标识漂移导致探活与同步被误判离线 | ACTIVE | 1 | `healthcheck`, `launchd`, `local-service`, `memory-nebula`, `service-id`, `sync` |
 
 ## CHG · 变更记录（4）
 
@@ -224,6 +225,7 @@
 - `guard-triggers`：MEM-INC-020
 - `hash-checking`：MEM-INC-025
 - `hdf5`：MEM-INC-004, MEM-INC-010, MEM-SOP-001
+- `healthcheck`：MEM-INC-045
 - `http-header-case`：MEM-INC-029
 - `idempotency`：MEM-INC-023, MEM-INC-027
 - `if-match`：MEM-INC-031
@@ -235,7 +237,7 @@
 - `json-schema`：MEM-INC-014
 - `jsonb`：MEM-INC-021
 - `jsonl`：MEM-CHG-004
-- `launchd`：MEM-INC-043
+- `launchd`：MEM-INC-043, MEM-INC-045
 - `lazy-import`：MEM-INC-030
 - `least-privilege`：MEM-INC-028
 - `lerobot`：MEM-CHG-002, MEM-CHG-003, MEM-CHG-004, MEM-REQ-001
@@ -244,10 +246,12 @@
 - `lineage`：MEM-INC-006, MEM-INC-007
 - `local-dev-exception`：MEM-INC-028
 - `local-green-vs-ci-green`：MEM-INC-030
+- `local-service`：MEM-INC-045
 - `magic-number`：MEM-INC-005
 - `maintenance`：MEM-OPS-002
 - `make-check`：MEM-INC-044
 - `mcap`：MEM-INC-004
+- `memory-nebula`：MEM-INC-045
 - `merge-conflict`：MEM-INC-015, MEM-INC-018
 - `metadata-only`：MEM-REQ-001
 - `migration`：MEM-CHG-001, MEM-INC-003, MEM-INC-012, MEM-INC-013
@@ -320,6 +324,7 @@
 - `seed-data`：MEM-INC-029
 - `semgrep`：MEM-SOP-004
 - `serialization`：MEM-INC-014, MEM-INC-021
+- `service-id`：MEM-INC-045
 - `session`：MEM-INC-006
 - `sha256`：MEM-INC-004, MEM-SOP-001
 - `shape`：MEM-INC-010
@@ -345,6 +350,7 @@
 - `strict-mode`：MEM-INC-016
 - `subagent`：MEM-SOP-003
 - `swagger-lint`：MEM-INC-017
+- `sync`：MEM-INC-045
 - `synthetic`：MEM-INC-004
 - `sys-modules`：MEM-INC-032
 - `table_growth`：MEM-OPS-002

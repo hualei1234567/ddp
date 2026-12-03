@@ -30,7 +30,10 @@ import {
   type AtomicSkill,
   type CompositeSkill,
 } from "../../services/atomicSkills";
-import { episodeMediaStreamsApi, type EpisodeCameraStreams } from "../../services/episodeMediaStreams";
+import {
+  episodeMediaStreamsApi,
+  type EpisodeCameraStreams,
+} from "../../services/episodeMediaStreams";
 import { formatPlaybackClock } from "../../services/media";
 import {
   TRACK_LANE_DEFS,
@@ -78,7 +81,11 @@ const DEFAULT_VISIBLE_TRACKS: TrackKey[] = ["L1", "L2", "L3"];
 const DEFAULT_FPS = 30;
 const DEFAULT_DURATION = 12;
 
-function storageKey(projectId: string, assignmentId: string, episodeId: string): string {
+function storageKey(
+  projectId: string,
+  assignmentId: string,
+  episodeId: string,
+): string {
   return `ddp.workbench.multitrack.v3:${projectId}:${assignmentId}:${episodeId}`;
 }
 
@@ -127,13 +134,17 @@ export default function EpisodeMultiviewAnnotationStudio({
   const [failureReason, setFailureReason] = useState<string>(
     FAILURE_REASONS[0] ?? "抓空 / 未闭合",
   );
-  const [visibleTracks, setVisibleTracks] = useState<TrackKey[]>(DEFAULT_VISIBLE_TRACKS);
+  const [visibleTracks, setVisibleTracks] = useState<TrackKey[]>(
+    DEFAULT_VISIBLE_TRACKS,
+  );
   const [atomicSkills, setAtomicSkills] = useState<AtomicSkill[]>([]);
   const [compositeSkills, setCompositeSkills] = useState<CompositeSkill[]>([]);
   const [media, setMedia] = useState<EpisodeCameraStreams | null>(null);
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
-  const [mediaDurationSeconds, setMediaDurationSeconds] = useState<number | null>(null);
+  const [mediaDurationSeconds, setMediaDurationSeconds] = useState<
+    number | null
+  >(null);
 
   useEffect(() => {
     const first = episodes[0];
@@ -156,7 +167,9 @@ export default function EpisodeMultiviewAnnotationStudio({
     setMediaDurationSeconds(null);
     setPlaying(false);
     episodeMediaStreamsApi
-      .getCameraStreams(projectId, selectedEpisodeId, { signal: controller.signal })
+      .getCameraStreams(projectId, selectedEpisodeId, {
+        signal: controller.signal,
+      })
       .then((result) => {
         if (controller.signal.aborted) return;
         setMedia(result);
@@ -164,7 +177,9 @@ export default function EpisodeMultiviewAnnotationStudio({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setMediaError(error instanceof Error ? error.message : "真实媒体读取失败");
+        setMediaError(
+          error instanceof Error ? error.message : "真实媒体读取失败",
+        );
       })
       .finally(() => {
         if (!controller.signal.aborted) setMediaLoading(false);
@@ -192,18 +207,30 @@ export default function EpisodeMultiviewAnnotationStudio({
     if (mediaDurationSeconds && mediaDurationSeconds > 0) {
       return Math.max(2, Number(mediaDurationSeconds.toFixed(2)));
     }
-    if (currentEpisode && currentEpisode.duration_ms && currentEpisode.duration_ms > 0) {
-      return Math.max(2, Number((currentEpisode.duration_ms / 1000).toFixed(2)));
+    if (
+      currentEpisode &&
+      currentEpisode.duration_ms &&
+      currentEpisode.duration_ms > 0
+    ) {
+      return Math.max(
+        2,
+        Number((currentEpisode.duration_ms / 1000).toFixed(2)),
+      );
     }
     return DEFAULT_DURATION;
   }, [currentEpisode, mediaDurationSeconds]);
 
-  const fps = media?.fps ?? media?.streams.find((stream) => stream.fps)?.fps ?? DEFAULT_FPS;
+  const fps =
+    media?.fps ??
+    media?.streams.find((stream) => stream.fps)?.fps ??
+    DEFAULT_FPS;
   const totalFrames = Math.max(1, Math.round(durationSeconds * fps));
   const currentFrame = Math.min(totalFrames, Math.round(playheadSeconds * fps));
 
   const stateKey = storageKey(projectId, assignmentId, selectedEpisodeId);
-  const [segments, setSegments] = useState<TrackSegmentItem[]>(() => loadSegments(stateKey));
+  const [segments, setSegments] = useState<TrackSegmentItem[]>(() =>
+    loadSegments(stateKey),
+  );
 
   useEffect(() => {
     setSegments(loadSegments(stateKey));
@@ -225,7 +252,9 @@ export default function EpisodeMultiviewAnnotationStudio({
   const stepFrame = useCallback(
     (delta: number) => {
       setPlaying(false);
-      setPlayheadSeconds((prev) => Math.min(Math.max(0, prev + delta / fps), durationSeconds));
+      setPlayheadSeconds((prev) =>
+        Math.min(Math.max(0, prev + delta / fps), durationSeconds),
+      );
     },
     [fps, durationSeconds],
   );
@@ -251,16 +280,25 @@ export default function EpisodeMultiviewAnnotationStudio({
           : kind === "success"
             ? "l3_success"
             : "l3_failure";
-      const half = Math.max(0.25, Number((durationSeconds * 0.025).toFixed(2)));
-      const startSec = Number(Math.max(0, playheadSeconds - half).toFixed(2));
-      const endSec = Number(Math.min(durationSeconds, playheadSeconds + half).toFixed(2));
+      const frame = Math.round(playheadSeconds * fps);
+      const halfFrames = Math.max(1, Math.round(durationSeconds * fps * 0.025));
+      const startFrame = Math.max(0, frame - halfFrames);
+      const endFrame = Math.min(totalFrames, frame + halfFrames);
+      const startSec = Number((startFrame / fps).toFixed(4));
+      const endSec = Number((endFrame / fps).toFixed(4));
 
-      const err = validateTrackOverlap(track, startSec, endSec, segments);
+      const err = validateTrackOverlap(
+        track,
+        startFrame,
+        endFrame,
+        segments,
+        undefined,
+        fps,
+      );
       if (err) {
         message.error(err);
         return;
       }
-      const frame = Math.round(playheadSeconds * fps);
       const label =
         kind === "success"
           ? `✓ ${markerLevel} 成功 F${frame} · ${successAction}`
@@ -273,6 +311,8 @@ export default function EpisodeMultiviewAnnotationStudio({
           label,
           startSeconds: startSec,
           endSeconds: endSec,
+          startFrame,
+          endFrame,
           note: kind === "success" ? successAction : failureReason,
         },
       ]);
@@ -284,6 +324,7 @@ export default function EpisodeMultiviewAnnotationStudio({
       playheadSeconds,
       segments,
       fps,
+      totalFrames,
       successAction,
       failureReason,
       updateSegments,
@@ -337,8 +378,12 @@ export default function EpisodeMultiviewAnnotationStudio({
           <VideoCameraOutlined />
           <span>Episode 多视角视频播放器与 L1/L2/L3 多轨道标注工作区</span>
           <Tag color="blue">{fps} fps</Tag>
-          <Tag color="green">L2 成/败: {l2Ok}/{l2Fail}</Tag>
-          <Tag color="purple">L3 成/败: {l3Ok}/{l3Fail}</Tag>
+          <Tag color="green">
+            L2 成/败: {l2Ok}/{l2Fail}
+          </Tag>
+          <Tag color="purple">
+            L3 成/败: {l3Ok}/{l3Fail}
+          </Tag>
         </Space>
       }
       extra={
@@ -371,9 +416,13 @@ export default function EpisodeMultiviewAnnotationStudio({
     >
       {/* 1. Hugging Face 真机多视角视频；没有真实视频时明确展示空态。 */}
       {mediaLoading ? (
-        <Typography.Text type="secondary">正在读取真实多视角视频地址…</Typography.Text>
+        <Typography.Text type="secondary">
+          正在读取真实多视角视频地址…
+        </Typography.Text>
       ) : mediaError ? (
-        <Typography.Text type="danger">真实媒体读取失败：{mediaError}</Typography.Text>
+        <Typography.Text type="danger">
+          真实媒体读取失败：{mediaError}
+        </Typography.Text>
       ) : (
         <RealMultiviewVideoGrid
           streams={media?.streams ?? []}
@@ -389,7 +438,14 @@ export default function EpisodeMultiviewAnnotationStudio({
       )}
 
       {/* 2. 实时 Scrubbing 播放进度拖动条 */}
-      <div style={{ marginTop: 10, padding: "4px 12px 2px", background: "#0f172a", borderRadius: 6 }}>
+      <div
+        style={{
+          marginTop: 10,
+          padding: "4px 12px 2px",
+          background: "#0f172a",
+          borderRadius: 6,
+        }}
+      >
         <Slider
           min={0}
           max={durationSeconds}
@@ -397,7 +453,9 @@ export default function EpisodeMultiviewAnnotationStudio({
           value={playheadSeconds}
           tooltip={{
             formatter: (v) =>
-              v === undefined ? "" : `F${Math.round(v * fps)} · ${formatPlaybackClock(v)}`,
+              v === undefined
+                ? ""
+                : `F${Math.round(v * fps)} · ${formatPlaybackClock(v)}`,
           }}
           onChange={(val) => {
             setPlaying(false);
@@ -440,10 +498,18 @@ export default function EpisodeMultiviewAnnotationStudio({
             停止
           </Button>
           <Tooltip title="上一帧 (←)">
-            <Button size="small" icon={<StepBackwardOutlined />} onClick={() => stepFrame(-1)} />
+            <Button
+              size="small"
+              icon={<StepBackwardOutlined />}
+              onClick={() => stepFrame(-1)}
+            />
           </Tooltip>
           <Tooltip title="下一帧 (→)">
-            <Button size="small" icon={<StepForwardOutlined />} onClick={() => stepFrame(1)} />
+            <Button
+              size="small"
+              icon={<StepForwardOutlined />}
+              onClick={() => stepFrame(1)}
+            />
           </Tooltip>
           <Select
             size="small"
@@ -458,7 +524,8 @@ export default function EpisodeMultiviewAnnotationStudio({
             ]}
           />
           <Typography.Text code>
-            帧 {currentFrame}/{totalFrames} · {formatPlaybackClock(playheadSeconds)} /{" "}
+            帧 {currentFrame}/{totalFrames} ·{" "}
+            {formatPlaybackClock(playheadSeconds)} /{" "}
             {formatPlaybackClock(durationSeconds)}
           </Typography.Text>
         </Space>
@@ -468,25 +535,45 @@ export default function EpisodeMultiviewAnnotationStudio({
             size="small"
             icon={<ScissorOutlined />}
             onClick={() => {
-              const t = Number(playheadSeconds.toFixed(2));
-              const target = segments.find(
-                (s) => t > s.startSeconds + 0.15 && t < s.endSeconds - 0.15,
-              );
+              const splitFrame = Math.round(playheadSeconds * fps);
+              const target = segments.find((s) => {
+                const startFrame =
+                  s.startFrame ?? Math.round(s.startSeconds * fps);
+                const endFrame = s.endFrame ?? Math.round(s.endSeconds * fps);
+                return splitFrame > startFrame && splitFrame < endFrame;
+              });
               if (!target) {
                 message.info("请先将播放头移至某个已标注片段内部再点击切分");
                 return;
               }
+              const splitSeconds = Number((splitFrame / fps).toFixed(4));
               updateSegments((prev) =>
-                prev.flatMap((s) =>
-                  s.id !== target.id
-                    ? [s]
-                    : [
-                        { ...s, id: `${s.id}-a`, endSeconds: t },
-                        { ...s, id: `${s.id}-b`, startSeconds: t },
-                      ],
-                ),
+                prev.flatMap((s) => {
+                  if (s.id !== target.id) return [s];
+                  const startFrame =
+                    s.startFrame ?? Math.round(s.startSeconds * fps);
+                  const endFrame = s.endFrame ?? Math.round(s.endSeconds * fps);
+                  return [
+                    {
+                      ...s,
+                      id: `${s.id}-a`,
+                      endSeconds: splitSeconds,
+                      startFrame,
+                      endFrame: splitFrame,
+                    },
+                    {
+                      ...s,
+                      id: `${s.id}-b`,
+                      startSeconds: Number(((splitFrame + 1) / fps).toFixed(4)),
+                      startFrame: splitFrame + 1,
+                      endFrame,
+                    },
+                  ];
+                }),
               );
-              message.success(`已在 ${formatPlaybackClock(t)} 将「${target.label}」切分为两段`);
+              message.success(
+                `已在 F${splitFrame} 将「${target.label}」切分为两段，后一段从 F${splitFrame + 1} 开始`,
+              );
             }}
           >
             当前帧切分
@@ -510,7 +597,11 @@ export default function EpisodeMultiviewAnnotationStudio({
           />
           <Button
             size="small"
-            style={{ background: "#16a34a", borderColor: "#16a34a", color: "#fff" }}
+            style={{
+              background: "#16a34a",
+              borderColor: "#16a34a",
+              color: "#fff",
+            }}
             icon={<CheckCircleOutlined />}
             onClick={() => markFrame("success")}
           >
@@ -562,7 +653,10 @@ export default function EpisodeMultiviewAnnotationStudio({
           <Checkbox.Group
             value={visibleTracks}
             onChange={(vals) => setVisibleTracks(vals as TrackKey[])}
-            options={TRACK_LANE_DEFS.map((l) => ({ label: l.label, value: l.key }))}
+            options={TRACK_LANE_DEFS.map((l) => ({
+              label: l.label,
+              value: l.key,
+            }))}
           />
         </Space>
       </div>
@@ -582,9 +676,13 @@ export default function EpisodeMultiviewAnnotationStudio({
         }}
         onAddSegment={(item) => updateSegments((prev) => [...prev, item])}
         onUpdateSegment={(item) =>
-          updateSegments((prev) => prev.map((s) => (s.id === item.id ? item : s)))
+          updateSegments((prev) =>
+            prev.map((s) => (s.id === item.id ? item : s)),
+          )
         }
-        onDeleteSegment={(id) => updateSegments((prev) => prev.filter((s) => s.id !== id))}
+        onDeleteSegment={(id) =>
+          updateSegments((prev) => prev.filter((s) => s.id !== id))
+        }
       />
     </Card>
   );

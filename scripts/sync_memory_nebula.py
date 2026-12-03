@@ -32,7 +32,7 @@ from build_memory_index import MEMORY_DIR, Card, collect_cards
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PORTS = tuple(range(8898, 8911))
-SERVICE_NAME = "dsh-memory-nebula"
+SERVICE_NAME = "dsh-nebula-memory"
 
 TYPE_TO_NEBULA_KIND: dict[str, str] = {
     "INC": "episode",
