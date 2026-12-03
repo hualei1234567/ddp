@@ -1,5 +1,18 @@
-import { CloseOutlined } from "@ant-design/icons";
-import { Alert, Button, Form, Input, Modal, Select, Space, Tag, Tooltip, Typography, message } from "antd";
+import { CloseOutlined, EditOutlined } from "@ant-design/icons";
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Space,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+} from "antd";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
 
@@ -13,6 +26,7 @@ import {
 } from "../../services/multiTrackTimeline";
 
 interface PendingDraft {
+  editingId?: string;
   track: TrackKey;
   startSeconds: number;
   endSeconds: number;
@@ -28,6 +42,7 @@ interface Props {
   compositeSkills: readonly CompositeSkill[];
   onSeek: (seconds: number) => void;
   onAddSegment: (item: TrackSegmentItem) => void;
+  onUpdateSegment: (item: TrackSegmentItem) => void;
   onDeleteSegment: (id: string) => void;
 }
 
@@ -41,6 +56,7 @@ export default function MultiTrackTimelineEditor({
   compositeSkills,
   onSeek,
   onAddSegment,
+  onUpdateSegment,
   onDeleteSegment,
 }: Props) {
   const [dragTrack, setDragTrack] = useState<TrackKey | null>(null);
@@ -117,6 +133,8 @@ export default function MultiTrackTimelineEditor({
     setPendingDraft({ track, startSeconds: startSec, endSeconds: endSec });
     form.resetFields();
     form.setFieldsValue({
+      startFrame: Math.round(startSec * fps),
+      endFrame: Math.round(endSec * fps),
       skillType: track === "L2" ? "composite" : "atomic",
       label:
         track === "l2_success"
@@ -131,15 +149,44 @@ export default function MultiTrackTimelineEditor({
     });
   };
 
+  const openEditSegment = (seg: TrackSegmentItem) => {
+    setOverlapError(null);
+    setPendingDraft({
+      editingId: seg.id,
+      track: seg.track,
+      startSeconds: seg.startSeconds,
+      endSeconds: seg.endSeconds,
+    });
+    form.resetFields();
+    form.setFieldsValue({
+      startFrame: Math.round(seg.startSeconds * fps),
+      endFrame: Math.round(seg.endSeconds * fps),
+      label: seg.label,
+      skillType: seg.skillType ?? (seg.track === "L2" ? "composite" : "atomic"),
+      skillId: seg.skillId,
+      note: seg.note,
+    });
+  };
+
   const handleConfirmDraft = async () => {
     if (!pendingDraft) return;
     try {
       const values = await form.validateFields();
+      const totalF = Math.max(1, Math.round(durationSeconds * fps));
+      const sf = Math.max(0, Math.min(totalF, Number(values.startFrame ?? 0)));
+      const ef = Math.max(0, Math.min(totalF, Number(values.endFrame ?? totalF)));
+      if (ef <= sf) {
+        message.error("结束帧必须大于起始帧");
+        return;
+      }
+      const startSec = Number((sf / fps).toFixed(2));
+      const endSec = Number((ef / fps).toFixed(2));
       const err = validateTrackOverlap(
         pendingDraft.track,
-        pendingDraft.startSeconds,
-        pendingDraft.endSeconds,
+        startSec,
+        endSec,
         segments,
+        pendingDraft.editingId,
       );
       if (err) {
         message.error(err);
@@ -154,19 +201,25 @@ export default function MultiTrackTimelineEditor({
         skillName = compositeSkills.find((c) => c.composite_skill_id === skillId)?.name;
       }
       const finalLabel = (values.label as string | undefined)?.trim() || skillName || "未命名动作";
-      onAddSegment({
-        id: `seg-${pendingDraft.track}-${Date.now()}`,
+      const nextItem: TrackSegmentItem = {
+        id: pendingDraft.editingId ?? `seg-${pendingDraft.track}-${Date.now()}`,
         track: pendingDraft.track,
         label: finalLabel,
-        startSeconds: pendingDraft.startSeconds,
-        endSeconds: pendingDraft.endSeconds,
+        startSeconds: startSec,
+        endSeconds: endSec,
         skillType: skillId ? skillType : undefined,
         skillId,
         skillName,
         note: (values.note as string | undefined)?.trim() || undefined,
-      });
+      };
+      if (pendingDraft.editingId) {
+        onUpdateSegment(nextItem);
+        message.success(`已更新轨道片段「${finalLabel}」(F${sf}~F${ef})`);
+      } else {
+        onAddSegment(nextItem);
+        message.success(`已在轨道标注「${finalLabel}」(F${sf}~F${ef})`);
+      }
       setPendingDraft(null);
-      message.success(`已在轨道标注「${finalLabel}」`);
     } catch {
       // 表单校验未通过
     }
@@ -337,19 +390,33 @@ export default function MultiTrackTimelineEditor({
                         }}
                       >
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {seg.label}
-                          {seg.skillName && seg.skillName !== seg.label ? ` (${seg.skillName})` : ""}
+                          {seg.label} [F{f1}~F{f2}]
+                          {seg.skillName && seg.skillName !== seg.label ? ` · ${seg.skillName}` : ""}
                         </span>
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<CloseOutlined style={{ fontSize: 10 }} />}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteSegment(seg.id);
-                          }}
-                          style={{ width: 16, height: 16, minWidth: 16, padding: 0 }}
-                        />
+                        <Space size={2} style={{ flexShrink: 0 }}>
+                          <Button
+                            type="text"
+                            size="small"
+                            title="编辑名称/帧区间"
+                            icon={<EditOutlined style={{ fontSize: 10 }} />}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditSegment(seg);
+                            }}
+                            style={{ width: 16, height: 16, minWidth: 16, padding: 0 }}
+                          />
+                          <Button
+                            type="text"
+                            size="small"
+                            title="删除该片段"
+                            icon={<CloseOutlined style={{ fontSize: 10 }} />}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteSegment(seg.id);
+                            }}
+                            style={{ width: 16, height: 16, minWidth: 16, padding: 0 }}
+                          />
+                        </Space>
                       </div>
                     </Tooltip>
                   );
@@ -378,26 +445,34 @@ export default function MultiTrackTimelineEditor({
         操作提示：在任意一条轨道上按住鼠标左键拖拽即可框选帧区间并命名/绑定原子或组合技能（拖动时上方画面实时跟随）；L2、L3 及对应成功/失败帧轨道自动强制防重叠校验。
       </Typography.Text>
 
-      {/* 鼠标拖选区间后的命名与技能绑定弹窗 */}
+      {/* 鼠标拖选/编辑区间弹窗（支持命名、微调起止帧、关联原子/组合技能） */}
       <Modal
         open={pendingDraft !== null}
-        title={`标注区间 · ${draftLaneLabel}`}
-        okText="确认写入轨道"
+        title={`${pendingDraft?.editingId ? "编辑区间标注" : "新建区间标注"} · ${draftLaneLabel}`}
+        okText={pendingDraft?.editingId ? "保存更改" : "确认写入轨道"}
         cancelText="取消"
         onCancel={() => setPendingDraft(null)}
         onOk={() => void handleConfirmDraft()}
       >
-        {pendingDraft && (
-          <Space direction="vertical" style={{ width: "100%", marginBottom: 12 }}>
-            <Tag color="geekblue">
-              帧区间：F{Math.round(pendingDraft.startSeconds * fps)} ~ F
-              {Math.round(pendingDraft.endSeconds * fps)}（
-              {formatPlaybackClock(pendingDraft.startSeconds)} ~{" "}
-              {formatPlaybackClock(pendingDraft.endSeconds)}）
-            </Tag>
-          </Space>
-        )}
         <Form form={form} layout="vertical">
+          <Space style={{ display: "flex", marginBottom: 4 }} size={12}>
+            <Form.Item
+              name="startFrame"
+              label={`起始帧 (0~${Math.round(durationSeconds * fps)})`}
+              rules={[{ required: true, message: "请输入起始帧" }]}
+              style={{ flex: 1 }}
+            >
+              <InputNumber min={0} max={Math.round(durationSeconds * fps)} style={{ width: "100%" }} />
+            </Form.Item>
+            <Form.Item
+              name="endFrame"
+              label={`结束帧 (0~${Math.round(durationSeconds * fps)})`}
+              rules={[{ required: true, message: "请输入结束帧" }]}
+              style={{ flex: 1 }}
+            >
+              <InputNumber min={1} max={Math.round(durationSeconds * fps)} style={{ width: "100%" }} />
+            </Form.Item>
+          </Space>
           <Form.Item
             name="label"
             label="动作名称"

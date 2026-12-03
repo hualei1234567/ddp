@@ -699,6 +699,9 @@ export default function EpisodeMultiviewAnnotationStudio({
           setPlayheadSeconds(sec);
         }}
         onAddSegment={(item) => updateSegments((prev) => [...prev, item])}
+        onUpdateSegment={(item) =>
+          updateSegments((prev) => prev.map((s) => (s.id === item.id ? item : s)))
+        }
         onDeleteSegment={(id) => updateSegments((prev) => prev.filter((s) => s.id !== id))}
       />
     </Card>
