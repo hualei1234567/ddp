@@ -60,6 +60,7 @@ export default function MultiTrackTimelineEditor({
   onDeleteSegment,
 }: Props) {
   const [dragTrack, setDragTrack] = useState<TrackKey | null>(null);
+  const [draggingPlayhead, setDraggingPlayhead] = useState(false);
   const [anchorRatio, setAnchorRatio] = useState<number | null>(null);
   const [cursorRatio, setCursorRatio] = useState<number | null>(null);
   const [overlapError, setOverlapError] = useState<string | null>(null);
@@ -82,6 +83,35 @@ export default function MultiTrackTimelineEditor({
     },
     [],
   );
+
+  const handlePlayheadPointerDown = (
+    track: TrackKey,
+    e: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const ratio = ratioFromPointer(track, e.clientX);
+    if (ratio === null) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDraggingPlayhead(true);
+    onSeek(Number((ratio * durationSeconds).toFixed(3)));
+  };
+
+  const handlePlayheadPointerMove = (track: TrackKey, e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingPlayhead) return;
+    e.stopPropagation();
+    const ratio = ratioFromPointer(track, e.clientX);
+    if (ratio === null) return;
+    onSeek(Number((ratio * durationSeconds).toFixed(3)));
+  };
+
+  const handlePlayheadPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    setDraggingPlayhead(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
 
   const handleTrackPointerDown = (track: TrackKey, e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -422,19 +452,42 @@ export default function MultiTrackTimelineEditor({
                   );
                 })}
 
-                {/* 贯穿全轨道的同步红色播放头 */}
+                {/* 独立播放头：拖动只定位播放位置，不创建区间。 */}
                 <div
+                  role="slider"
+                  aria-label="轨道播放头"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(durationSeconds * fps)}
+                  aria-valuenow={Math.round(playheadSeconds * fps)}
+                  onPointerDown={(e) => handlePlayheadPointerDown(lane.key, e)}
+                  onPointerMove={(e) => handlePlayheadPointerMove(lane.key, e)}
+                  onPointerUp={handlePlayheadPointerUp}
+                  onPointerCancel={handlePlayheadPointerUp}
                   style={{
                     position: "absolute",
-                    top: 0,
-                    bottom: 0,
+                    top: -2,
+                    bottom: -2,
                     left: `${playheadPct}%`,
-                    width: 2,
-                    background: "#ef4444",
-                    pointerEvents: "none",
-                    zIndex: 4,
+                    width: 12,
+                    transform: "translateX(-6px)",
+                    cursor: draggingPlayhead ? "grabbing" : "ew-resize",
+                    zIndex: 5,
+                    touchAction: "none",
                   }}
-                />
+                >
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      bottom: 0,
+                      left: 5,
+                      width: 2,
+                      background: "#ef4444",
+                      boxShadow: "0 0 0 1px rgba(255,255,255,0.65)",
+                      pointerEvents: "none",
+                    }}
+                  />
+                </div>
               </div>
             </div>
           );
