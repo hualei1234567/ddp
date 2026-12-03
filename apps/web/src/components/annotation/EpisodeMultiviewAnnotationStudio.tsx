@@ -4,6 +4,7 @@ import {
   DeleteOutlined,
   PauseCircleOutlined,
   PlayCircleOutlined,
+  ScissorOutlined,
   StepBackwardOutlined,
   StepForwardOutlined,
   VideoCameraOutlined,
@@ -420,7 +421,7 @@ export default function EpisodeMultiviewAnnotationStudio({
       });
     });
     studio.markers.forEach((m) => {
-      const half = Math.max(0.12, durationSeconds * 0.015);
+      const half = Math.max(0.35, durationSeconds * 0.03);
       segs.push({
         key: m.id,
         segmentId: m.id,
@@ -562,6 +563,34 @@ export default function EpisodeMultiviewAnnotationStudio({
         </Space>
 
         <Space wrap>
+          <Button
+            size="small"
+            icon={<ScissorOutlined />}
+            onClick={() => {
+              const t = Number(playheadSeconds.toFixed(2));
+              const target = studio.segments.find(
+                (s) => t > s.startSeconds + 0.15 && t < s.endSeconds - 0.15,
+              );
+              if (!target) {
+                message.info("请先将播放头移至某个已框选片段内部，再点击切分");
+                return;
+              }
+              updateStudio((prev) => ({
+                ...prev,
+                segments: prev.segments.flatMap((s) =>
+                  s.id !== target.id
+                    ? [s]
+                    : [
+                        { ...s, id: `${s.id}-a`, endSeconds: t },
+                        { ...s, id: `${s.id}-b`, startSeconds: t },
+                      ],
+                ),
+              }));
+              message.success(`已在 ${formatPlaybackClock(t)} 切分为两段`);
+            }}
+          >
+            当前帧切分
+          </Button>
           <Button
             size="small"
             style={{ background: "#16a34a", borderColor: "#16a34a", color: "#fff" }}

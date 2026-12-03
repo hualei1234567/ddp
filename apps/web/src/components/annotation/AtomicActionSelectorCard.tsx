@@ -1,4 +1,4 @@
-import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import { DeleteOutlined, PlusOutlined, ScissorOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -7,6 +7,7 @@ import {
   InputNumber,
   List,
   Select,
+  Slider,
   Space,
   Tag,
   Typography,
@@ -204,48 +205,117 @@ export default function AtomicActionSelectorCard({
           </Space>
         )}
 
-        <Space wrap>
-          <Typography.Text strong>帧率区间 (fps):</Typography.Text>
-          <Select
-            size="small"
-            value={minInclusive}
-            onChange={setMinInclusive}
-            disabled={disabled}
-            options={[
-              { label: "[ 闭", value: true },
-              { label: "( 开", value: false },
-            ]}
-          />
-          <InputNumber
-            size="small"
-            min={0.1}
+        <div
+          style={{
+            padding: "10px 14px 4px",
+            background: "#f8fafc",
+            borderRadius: 8,
+            border: "1px solid #e2e8f0",
+          }}
+        >
+          <Space wrap style={{ width: "100%", justifyContent: "space-between", marginBottom: 4 }}>
+            <Space wrap size={6}>
+              <Typography.Text strong>鼠标拖拽切分帧率区间 (fps):</Typography.Text>
+              <Tag color="geekblue">
+                {minInclusive ? "[" : "("}
+                {fpsMin}, {fpsMax}
+                {maxInclusive ? "]" : ")"} fps
+              </Tag>
+            </Space>
+            <Space wrap size={4}>
+              {[
+                { label: "5~15", min: 5, max: 15 },
+                { label: "15~30", min: 15, max: 30 },
+                { label: "30~60", min: 30, max: 60 },
+                { label: "60~120", min: 60, max: 120 },
+              ].map((preset) => (
+                <Button
+                  key={preset.label}
+                  size="small"
+                  type="text"
+                  disabled={disabled}
+                  onClick={() => {
+                    setFpsMin(preset.min);
+                    setFpsMax(preset.max);
+                  }}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+              <Button
+                size="small"
+                icon={<ScissorOutlined />}
+                disabled={disabled || fpsMax - fpsMin < 2}
+                onClick={() => {
+                  const mid = Math.round((fpsMin + fpsMax) / 2);
+                  setFpsMax(mid);
+                  message.info(`已按中点切分为前半段 [${fpsMin}, ${mid}] fps，关联后可继续标后半段 (${mid}, ${fpsMax}]`);
+                }}
+              >
+                中点切分
+              </Button>
+            </Space>
+          </Space>
+          <Slider
+            range
+            min={1}
+            max={120}
             step={1}
-            value={fpsMin}
             disabled={disabled}
-            onChange={(v) => setFpsMin(Number(v ?? 1))}
-            placeholder="下限"
+            value={[Math.max(1, Math.min(120, fpsMin)), Math.max(1, Math.min(120, fpsMax))]}
+            onChange={(val) => {
+              if (Array.isArray(val) && val.length === 2) {
+                setFpsMin(val[0] ?? 1);
+                setFpsMax(val[1] ?? 30);
+              }
+            }}
+            marks={{ 1: "1", 15: "15", 30: "30", 60: "60", 90: "90", 120: "120 fps" }}
           />
-          <span>~</span>
-          <InputNumber
-            size="small"
-            min={0.1}
-            step={1}
-            value={fpsMax}
-            disabled={disabled}
-            onChange={(v) => setFpsMax(Number(v ?? 30))}
-            placeholder="上限"
-          />
-          <Select
-            size="small"
-            value={maxInclusive}
-            onChange={setMaxInclusive}
-            disabled={disabled}
-            options={[
-              { label: "] 闭", value: true },
-              { label: ") 开", value: false },
-            ]}
-          />
-        </Space>
+          <Space wrap style={{ marginTop: 4 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              精确边界:
+            </Typography.Text>
+            <Select
+              size="small"
+              value={minInclusive}
+              onChange={setMinInclusive}
+              disabled={disabled}
+              options={[
+                { label: "[ 闭", value: true },
+                { label: "( 开", value: false },
+              ]}
+            />
+            <InputNumber
+              size="small"
+              min={0.1}
+              step={1}
+              value={fpsMin}
+              disabled={disabled}
+              onChange={(v) => setFpsMin(Number(v ?? 1))}
+              placeholder="下限"
+            />
+            <span>~</span>
+            <InputNumber
+              size="small"
+              min={0.1}
+              step={1}
+              value={fpsMax}
+              disabled={disabled}
+              onChange={(v) => setFpsMax(Number(v ?? 30))}
+              placeholder="上限"
+            />
+            <Select
+              size="small"
+              value={maxInclusive}
+              onChange={setMaxInclusive}
+              disabled={disabled}
+              options={[
+                { label: "] 闭", value: true },
+                { label: ") 开", value: false },
+              ]}
+            />
+          </Space>
+        </div>
 
         {fpsError && <Alert type="error" showIcon message={fpsError} />}
 
