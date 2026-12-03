@@ -12,6 +12,8 @@ import {
 import {
   Button,
   Card,
+  Checkbox,
+  Input,
   Segmented,
   Select,
   Space,
@@ -33,9 +35,20 @@ export interface StudioEpisodeItem {
 }
 
 type ViewLayout = "1x1" | "1x2" | "3-view" | "2x2";
+type AnnotationLevel = "L1" | "L2" | "L3";
+type MarkerLevel = "L2" | "L3";
+type TrackKey =
+  | "L1"
+  | "L2"
+  | "L3"
+  | "l2_success"
+  | "l2_failure"
+  | "l3_success"
+  | "l3_failure";
 
 interface FrameMarker {
   id: string;
+  level: MarkerLevel;
   kind: "success" | "failure";
   frameIndex: number;
   seconds: number;
@@ -45,7 +58,7 @@ interface FrameMarker {
 interface CustomSegment {
   id: string;
   label: string;
-  track: "atomic" | "composite";
+  level: AnnotationLevel;
   startSeconds: number;
   endSeconds: number;
 }
@@ -58,16 +71,15 @@ interface StudioState {
 interface CameraSpec {
   id: string;
   label: string;
-  shortLabel: string;
   accent: string;
   phaseOffset: number;
 }
 
 const CAMERAS: readonly CameraSpec[] = [
-  { id: "cam_head", label: "主视角 / 顶视 (cam_head)", shortLabel: "主视角", accent: "#38bdf8", phaseOffset: 0 },
-  { id: "cam_wrist_left", label: "左腕相机 (cam_wrist_left)", shortLabel: "左腕", accent: "#34d399", phaseOffset: 1.4 },
-  { id: "cam_wrist_right", label: "右腕相机 (cam_wrist_right)", shortLabel: "右腕", accent: "#a78bfa", phaseOffset: 2.8 },
-  { id: "cam_third_person", label: "第三视角全局 (cam_third_person)", shortLabel: "第三视角", accent: "#fbbf24", phaseOffset: 4.1 },
+  { id: "cam_head", label: "主视角 / 顶视 (cam_head)", accent: "#38bdf8", phaseOffset: 0 },
+  { id: "cam_wrist_left", label: "左腕相机 (cam_wrist_left)", accent: "#34d399", phaseOffset: 1.4 },
+  { id: "cam_wrist_right", label: "右腕相机 (cam_wrist_right)", accent: "#a78bfa", phaseOffset: 2.8 },
+  { id: "cam_third_person", label: "第三视角全局 (cam_third_person)", accent: "#fbbf24", phaseOffset: 4.1 },
 ];
 
 const FAILURE_REASONS = [
@@ -79,11 +91,21 @@ const FAILURE_REASONS = [
   "末端姿态偏移",
 ];
 
+const ALL_LANES: readonly { key: TrackKey; label: string; defaultVisible: boolean }[] = [
+  { key: "L1", label: "L1 任务层", defaultVisible: true },
+  { key: "L2", label: "L2 组合技能层", defaultVisible: true },
+  { key: "L3", label: "L3 原子技能层", defaultVisible: true },
+  { key: "l2_success", label: "L2 成功帧轨道", defaultVisible: false },
+  { key: "l2_failure", label: "L2 失败帧轨道", defaultVisible: false },
+  { key: "l3_success", label: "L3 成功帧轨道", defaultVisible: false },
+  { key: "l3_failure", label: "L3 失败帧轨道", defaultVisible: false },
+];
+
 const DEFAULT_FPS = 30;
 const DEFAULT_DURATION = 12;
 
 function storageKey(projectId: string, assignmentId: string, episodeId: string): string {
-  return `ddp.workbench.studio.v1:${projectId}:${assignmentId}:${episodeId}`;
+  return `ddp.workbench.studio.v2:${projectId}:${assignmentId}:${episodeId}`;
 }
 
 function loadStudioState(key: string): StudioState {
@@ -134,11 +156,9 @@ function CameraCanvasViewport({
     const t = playheadSeconds + camera.phaseOffset;
     const progress = durationSeconds > 0 ? playheadSeconds / durationSeconds : 0;
 
-    // 深色工业监看底色
     ctx.fillStyle = "#0b1120";
     ctx.fillRect(0, 0, w, h);
 
-    // 透视标定网格
     ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
     ctx.lineWidth = 1;
     for (let x = 0; x <= w; x += 32) {
@@ -154,7 +174,6 @@ function CameraCanvasViewport({
       ctx.stroke();
     }
 
-    // 仿真机械臂末端轨迹与目标物投影
     const cx = w * 0.5 + Math.sin(t * 1.4) * (w * 0.22);
     const cy = h * 0.52 + Math.cos(t * 1.1) * (h * 0.2);
 
@@ -165,12 +184,15 @@ function CameraCanvasViewport({
     ctx.quadraticCurveTo(w * 0.36, h * 0.32, cx, cy);
     ctx.stroke();
 
-    // 目标抓点框
-    ctx.strokeStyle = activeMarker?.kind === "failure" ? "#ef4444" : activeMarker?.kind === "success" ? "#22c55e" : camera.accent;
+    ctx.strokeStyle =
+      activeMarker?.kind === "failure"
+        ? "#ef4444"
+        : activeMarker?.kind === "success"
+          ? "#22c55e"
+          : camera.accent;
     ctx.lineWidth = 2;
     ctx.strokeRect(cx - 18, cy - 14, 36, 28);
 
-    // 中心十字准星
     ctx.beginPath();
     ctx.moveTo(cx - 8, cy);
     ctx.lineTo(cx + 8, cy);
@@ -178,7 +200,6 @@ function CameraCanvasViewport({
     ctx.lineTo(cx, cy + 8);
     ctx.stroke();
 
-    // 底部进度条指示
     ctx.fillStyle = "rgba(255,255,255,0.12)";
     ctx.fillRect(10, h - 10, w - 20, 4);
     ctx.fillStyle = camera.accent;
@@ -225,6 +246,7 @@ function CameraCanvasViewport({
             color={activeMarker.kind === "success" ? "success" : "error"}
             style={{ margin: 0, fontSize: 11 }}
           >
+            [{activeMarker.level}]{" "}
             {activeMarker.kind === "success"
               ? `✓ 成功帧 #${activeMarker.frameIndex}`
               : `✕ 失败帧 #${activeMarker.frameIndex}${activeMarker.reason ? ` · ${activeMarker.reason}` : ""}`}
@@ -268,11 +290,19 @@ export default function EpisodeMultiviewAnnotationStudio({
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [playheadSeconds, setPlayheadSeconds] = useState<number>(0);
+
+  // L1 / L2 / L3 标注层级与 L2/L3 成功失败帧打点状态
+  const [activeLevel, setActiveLevel] = useState<AnnotationLevel>("L3");
+  const [markerLevel, setMarkerLevel] = useState<MarkerLevel>("L3");
+  const [segmentLabel, setSegmentLabel] = useState<string>("抓取与搬运片段");
   const [failureReason, setFailureReason] = useState<string>(
     FAILURE_REASONS[0] ?? "抓空 / 未闭合",
   );
-  const [newSegmentLabel, setNewSegmentLabel] = useState<string>("抓取与搬运片段");
-  const [newSegmentTrack, setNewSegmentTrack] = useState<"atomic" | "composite">("atomic");
+
+  // 默认仅展示 L1/L2/L3 主轨道；L2/L3 成功帧与失败帧轨道默认隐藏，可随时勾选展示
+  const [visibleTracks, setVisibleTracks] = useState<TrackKey[]>(
+    ALL_LANES.filter((l) => l.defaultVisible).map((l) => l.key),
+  );
   const [bindings, setBindings] = useState<AnnotationAtomicAction[]>([]);
 
   useEffect(() => {
@@ -325,7 +355,6 @@ export default function EpisodeMultiviewAnnotationStudio({
       .catch(() => setBindings([]));
   }, [projectId, assignmentId]);
 
-  // 播放驱动
   useEffect(() => {
     if (!playing) return;
     let last = performance.now();
@@ -352,7 +381,8 @@ export default function EpisodeMultiviewAnnotationStudio({
       const sec = Number(playheadSeconds.toFixed(3));
       const frame = Math.round(sec * fps);
       const marker: FrameMarker = {
-        id: `${kind}-${Date.now()}`,
+        id: `${markerLevel}-${kind}-${Date.now()}`,
+        level: markerLevel,
         kind,
         frameIndex: frame,
         seconds: sec,
@@ -364,11 +394,11 @@ export default function EpisodeMultiviewAnnotationStudio({
       }));
       message.success(
         kind === "success"
-          ? `已标记成功帧 F${frame} (${formatPlaybackClock(sec)})`
-          : `已标记失败帧 F${frame}：${failureReason}`,
+          ? `已标记 [${markerLevel}] 成功帧 F${frame} (${formatPlaybackClock(sec)})`
+          : `已标记 [${markerLevel}] 失败帧 F${frame}：${failureReason}`,
       );
     },
-    [playheadSeconds, fps, failureReason, updateStudio],
+    [playheadSeconds, fps, markerLevel, failureReason, updateStudio],
   );
 
   const stepFrame = useCallback(
@@ -395,51 +425,71 @@ export default function EpisodeMultiviewAnnotationStudio({
     );
   }, [studio.markers, playheadSeconds]);
 
-  // 汇总时间轴多轨道片段（绑定原子技能 + 自定义片段 + 成功帧 + 失败帧）
+  const visibleSet = useMemo(() => new Set<TrackKey>(visibleTracks), [visibleTracks]);
+
+  const timelineLanes = useMemo(
+    () => ALL_LANES.filter((l) => visibleSet.has(l.key)).map(({ key, label }) => ({ key, label })),
+    [visibleSet],
+  );
+
   const timelineSegments = useMemo<TimelineSegment[]>(() => {
     const segs: TimelineSegment[] = [];
-    const span = durationSeconds / Math.max(bindings.length, 1);
-    bindings.forEach((b, idx) => {
-      segs.push({
-        key: `bind-${b.binding_id}`,
-        label: `${b.action_id} (${b.fps_interval.label})`,
-        startSeconds: Number((idx * span).toFixed(2)),
-        endSeconds: Number(Math.min(durationSeconds, (idx + 1) * span).toFixed(2)),
-        tone: "primary",
-        track: "atomic",
+    if (visibleSet.has("L3")) {
+      const span = durationSeconds / Math.max(bindings.length, 1);
+      bindings.forEach((b, idx) => {
+        segs.push({
+          key: `bind-${b.binding_id}`,
+          label: `[L3] ${b.action_id} (${b.fps_interval.label})`,
+          startSeconds: Number((idx * span).toFixed(2)),
+          endSeconds: Number(Math.min(durationSeconds, (idx + 1) * span).toFixed(2)),
+          tone: "primary",
+          track: "L3",
+        });
       });
-    });
+    }
     studio.segments.forEach((s) => {
+      if (!visibleSet.has(s.level)) return;
       segs.push({
         key: s.id,
         segmentId: s.id,
-        label: s.label,
+        label: `[${s.level}] ${s.label}`,
         startSeconds: s.startSeconds,
         endSeconds: s.endSeconds,
-        tone: s.track === "composite" ? "primary" : "success",
-        track: s.track,
+        tone: s.level === "L1" ? "warning" : s.level === "L2" ? "primary" : "success",
+        track: s.level,
       });
     });
     studio.markers.forEach((m) => {
+      const trackKey: TrackKey =
+        m.level === "L2"
+          ? m.kind === "success"
+            ? "l2_success"
+            : "l2_failure"
+          : m.kind === "success"
+            ? "l3_success"
+            : "l3_failure";
+      if (!visibleSet.has(trackKey)) return;
       const half = Math.max(0.35, durationSeconds * 0.03);
       segs.push({
         key: m.id,
         segmentId: m.id,
         label:
           m.kind === "success"
-            ? `✓ 成功帧 F${m.frameIndex}`
-            : `✕ 失败帧 F${m.frameIndex}${m.reason ? ` · ${m.reason}` : ""}`,
+            ? `✓ ${m.level} 成功 F${m.frameIndex}`
+            : `✕ ${m.level} 失败 F${m.frameIndex}${m.reason ? ` · ${m.reason}` : ""}`,
         startSeconds: Math.max(0, m.seconds - half),
         endSeconds: Math.min(durationSeconds, m.seconds + half),
         tone: m.kind === "success" ? "success" : "warning",
-        track: m.kind,
+        track: trackKey,
       });
     });
     return segs;
-  }, [bindings, studio.segments, studio.markers, durationSeconds]);
+  }, [bindings, studio.segments, studio.markers, durationSeconds, visibleSet]);
 
-  const successCount = studio.markers.filter((m) => m.kind === "success").length;
-  const failureCount = studio.markers.filter((m) => m.kind === "failure").length;
+  const l2Ok = studio.markers.filter((m) => m.level === "L2" && m.kind === "success").length;
+  const l2Fail = studio.markers.filter((m) => m.level === "L2" && m.kind === "failure").length;
+  const l3Ok = studio.markers.filter((m) => m.level === "L3" && m.kind === "success").length;
+  const l3Fail = studio.markers.filter((m) => m.level === "L3" && m.kind === "failure").length;
 
   return (
     <Card
@@ -448,10 +498,10 @@ export default function EpisodeMultiviewAnnotationStudio({
       title={
         <Space wrap>
           <VideoCameraOutlined />
-          <span>Episode 多视角视频播放器与时间轴标注工作区</span>
+          <span>Episode 多视角视频播放器与 L1/L2/L3 分层时间轴工作区</span>
           <Tag color="blue">{fps} fps</Tag>
-          <Tag color="green">成功帧: {successCount}</Tag>
-          <Tag color="red">失败帧: {failureCount}</Tag>
+          <Tag color="green">L2 成/败: {l2Ok}/{l2Fail}</Tag>
+          <Tag color="purple">L3 成/败: {l3Ok}/{l3Fail}</Tag>
         </Space>
       }
       extra={
@@ -487,12 +537,7 @@ export default function EpisodeMultiviewAnnotationStudio({
         style={{
           display: "grid",
           gap: 10,
-          gridTemplateColumns:
-            layout === "1x1"
-              ? "1fr"
-              : layout === "3-view"
-                ? "1fr 1fr"
-                : "1fr 1fr",
+          gridTemplateColumns: layout === "1x1" ? "1fr" : "1fr 1fr",
         }}
       >
         {visibleCameras.map((cam, idx) => (
@@ -511,7 +556,7 @@ export default function EpisodeMultiviewAnnotationStudio({
         ))}
       </div>
 
-      {/* 2. 播控与成功帧/失败帧打点工具栏 */}
+      {/* 2. 播控与 L2/L3 成功帧/失败帧打点工具栏 */}
       <Space
         wrap
         style={{
@@ -530,9 +575,7 @@ export default function EpisodeMultiviewAnnotationStudio({
             size="small"
             icon={playing ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
             onClick={() => {
-              if (!playing && playheadSeconds >= durationSeconds) {
-                setPlayheadSeconds(0);
-              }
+              if (!playing && playheadSeconds >= durationSeconds) setPlayheadSeconds(0);
               setPlaying((p) => !p);
             }}
           >
@@ -546,7 +589,7 @@ export default function EpisodeMultiviewAnnotationStudio({
           </Tooltip>
           <Select
             size="small"
-            style={{ width: 80 }}
+            style={{ width: 78 }}
             value={playbackRate}
             onChange={setPlaybackRate}
             options={[
@@ -586,22 +629,32 @@ export default function EpisodeMultiviewAnnotationStudio({
                       ],
                 ),
               }));
-              message.success(`已在 ${formatPlaybackClock(t)} 切分为两段`);
+              message.success(`已在 ${formatPlaybackClock(t)} 将 [${target.level}] 片段切分为两段`);
             }}
           >
             当前帧切分
           </Button>
+          <Select
+            size="small"
+            style={{ width: 105 }}
+            value={markerLevel}
+            onChange={(v) => setMarkerLevel(v as MarkerLevel)}
+            options={[
+              { value: "L2", label: "归属: L2层" },
+              { value: "L3", label: "归属: L3层" },
+            ]}
+          />
           <Button
             size="small"
             style={{ background: "#16a34a", borderColor: "#16a34a", color: "#fff" }}
             icon={<CheckCircleOutlined />}
             onClick={() => markFrame("success")}
           >
-            标记成功帧
+            标记 {markerLevel} 成功帧
           </Button>
           <Select
             size="small"
-            style={{ width: 140 }}
+            style={{ width: 132 }}
             value={failureReason}
             onChange={setFailureReason}
             options={FAILURE_REASONS.map((r) => ({ value: r, label: r }))}
@@ -613,12 +666,12 @@ export default function EpisodeMultiviewAnnotationStudio({
             icon={<CloseCircleOutlined />}
             onClick={() => markFrame("failure")}
           >
-            标记失败帧
+            标记 {markerLevel} 失败帧
           </Button>
         </Space>
       </Space>
 
-      {/* 3. 已打点成功帧/失败帧快速跳转条 */}
+      {/* 3. 已打点关键帧快捷跳转条 */}
       {studio.markers.length > 0 && (
         <Space wrap style={{ marginTop: 10 }}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -642,41 +695,45 @@ export default function EpisodeMultiviewAnnotationStudio({
                 }));
               }}
             >
-              {m.kind === "success" ? "✓ 成功" : "✕ 失败"} F{m.frameIndex} (
+              [{m.level}] {m.kind === "success" ? "✓ 成功" : "✕ 失败"} F{m.frameIndex} (
               {formatPlaybackClock(m.seconds)}){m.reason ? ` · ${m.reason}` : ""}
             </Tag>
           ))}
         </Space>
       )}
 
-      {/* 4. 下方多轨道时间轴标注（复用 AnnotationTimeline） */}
+      {/* 4. L1/L2/L3 区间标注控制栏 + 轨道显隐勾选栏 */}
       <div style={{ marginTop: 14 }}>
-        <Space wrap style={{ marginBottom: 8, width: "100%", justifyContent: "space-between" }}>
-          <Typography.Text strong>
-            多轨道时间轴标注（点击定位播放头，拖拽框选新建片段，拖边界调整起止）
-          </Typography.Text>
-          <Space size={6}>
-            <Select
+        <Space
+          wrap
+          style={{
+            marginBottom: 8,
+            width: "100%",
+            justifyContent: "space-between",
+          }}
+        >
+          <Space wrap size={6}>
+            <Typography.Text strong>鼠标拖拽框选标注区间 →</Typography.Text>
+            <Segmented
               size="small"
-              style={{ width: 130 }}
-              value={newSegmentTrack}
-              onChange={setNewSegmentTrack}
+              value={activeLevel}
+              onChange={(val) => {
+                const lv = val as AnnotationLevel;
+                setActiveLevel(lv);
+                if (lv === "L2" || lv === "L3") setMarkerLevel(lv);
+              }}
               options={[
-                { value: "atomic", label: "框选入: 原子轨道" },
-                { value: "composite", label: "框选入: 组合轨道" },
+                { label: "L1 任务层", value: "L1" },
+                { label: "L2 组合层", value: "L2" },
+                { label: "L3 原子层", value: "L3" },
               ]}
             />
-            <Select
+            <Input
               size="small"
-              style={{ width: 160 }}
-              value={newSegmentLabel}
-              onChange={setNewSegmentLabel}
-              options={[
-                { value: "抓取与搬运片段", label: "抓取与搬运片段" },
-                { value: "双臂协同旋拧片段", label: "双臂协同旋拧片段" },
-                { value: "精准放置与回撤", label: "精准放置与回撤" },
-                { value: "异常重抓恢复段", label: "异常重抓恢复段" },
-              ]}
+              style={{ width: 190 }}
+              value={segmentLabel}
+              onChange={(e) => setSegmentLabel(e.target.value)}
+              placeholder="输入当前框选片段标签名"
             />
             {studio.segments.length > 0 && (
               <Button
@@ -684,38 +741,55 @@ export default function EpisodeMultiviewAnnotationStudio({
                 icon={<DeleteOutlined />}
                 onClick={() => updateStudio((prev) => ({ ...prev, segments: [] }))}
               >
-                清空自定义片段
+                清空区间
               </Button>
             )}
           </Space>
         </Space>
 
+        <div
+          style={{
+            marginBottom: 8,
+            padding: "6px 10px",
+            background: "#f8fafc",
+            borderRadius: 6,
+            border: "1px dashed #cbd5e1",
+          }}
+        >
+          <Space wrap size={8}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              轨道显示勾选（L2/L3 成败帧轨道默认隐藏）：
+            </Typography.Text>
+            <Checkbox.Group
+              value={visibleTracks}
+              onChange={(vals) => setVisibleTracks(vals as TrackKey[])}
+              options={ALL_LANES.map((l) => ({ label: l.label, value: l.key }))}
+            />
+          </Space>
+        </div>
+
         <AnnotationTimeline
           durationSeconds={durationSeconds}
           playheadSeconds={playheadSeconds}
           segments={timelineSegments}
-          lanes={[
-            { key: "composite", label: "组合技能轨道" },
-            { key: "atomic", label: "原子技能轨道" },
-            { key: "success", label: "成功帧轨道" },
-            { key: "failure", label: "失败帧轨道" },
-          ]}
+          lanes={timelineLanes}
           onSeek={(sec) => {
             setPlaying(false);
             setPlayheadSeconds(sec);
           }}
           onSelectRange={(start, end) => {
             if (end - start < 0.1) return;
+            const label = segmentLabel.trim() || `${activeLevel} 标注片段`;
             const seg: CustomSegment = {
-              id: `seg-${Date.now()}`,
-              label: newSegmentLabel,
-              track: newSegmentTrack,
+              id: `seg-${activeLevel}-${Date.now()}`,
+              label,
+              level: activeLevel,
               startSeconds: Number(start.toFixed(2)),
               endSeconds: Number(end.toFixed(2)),
             };
             updateStudio((prev) => ({ ...prev, segments: [...prev.segments, seg] }));
             message.success(
-              `已在「${newSegmentTrack === "composite" ? "组合技能" : "原子技能"}轨道」新增片段 ${formatPlaybackClock(start)} ~ ${formatPlaybackClock(end)}`,
+              `已在「${activeLevel}」轨道标注区间「${label}」(${formatPlaybackClock(start)} ~ ${formatPlaybackClock(end)})`,
             );
           }}
           onSegmentResize={(segmentId, start, end) => {
