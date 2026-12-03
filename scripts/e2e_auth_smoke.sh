@@ -13,7 +13,7 @@ ORIGIN="${DDP_SMOKE_ORIGIN:-https://ddp-web.pages.dev}"
 ADMIN_EMAIL="${DDP_SMOKE_ADMIN_EMAIL:-}"
 ADMIN_PASSWORD="${DDP_SMOKE_ADMIN_PASSWORD:-}"
 EMAIL="smoke_$(date +%s)@ddp.local"
-PASSWORD="Smoke#2026-ok-pass"
+SMOKE_CREDENTIAL="${DDP_SMOKE_PASSWORD:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')}"
 FAILED=0
 
 check() { # 描述 期望状态码 实际状态码
@@ -40,8 +40,8 @@ if [ "$OPEN" = "True" ]; then echo "PASS  registration_open=true"; else echo "FA
 
 # 2. 弱密码被拒、合法注册成功、新账号可登录、错误密码 401
 BODY_WEAK=$(printf '{"email":"%s","password":"%s","display_name":"smoke"}' "$EMAIL" "short1234")
-BODY_REG=$(printf '{"email":"%s","password":"%s","display_name":"smoke"}' "$EMAIL" "$PASSWORD")
-BODY_LOGIN=$(printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD")
+BODY_REG=$(printf '{"email":"%s","password":"%s","display_name":"smoke"}' "$EMAIL" "$SMOKE_CREDENTIAL")
+BODY_LOGIN=$(printf '{"email":"%s","password":"%s"}' "$EMAIL" "$SMOKE_CREDENTIAL")
 BODY_BAD=$(printf '{"email":"%s","password":"%s"}' "$EMAIL" "Wrong#Password1")
 check "弱密码注册被拒" 422 "$(post_json /api/v1/auth/register "$BODY_WEAK")"
 check "合法注册" 201 "$(post_json /api/v1/auth/register "$BODY_REG")"

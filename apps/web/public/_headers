@@ -20,7 +20,7 @@
   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
   # CSP：只允许自身资源；connect-src 显式列出后端域名。
   # 注意：这里**不**使用 unsafe-eval；antd 5 与 React 19 生产构建都不需要它。
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.trycloudflare.com https://api.ddp.online https://raw.githubusercontent.com http://localhost:8000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' https://asked-inn-encoding-string.trycloudflare.com https://*.trycloudflare.com https://api.ddp.online http://localhost:8000; connect-src 'self' https://asked-inn-encoding-string.trycloudflare.com https://*.trycloudflare.com https://api.ddp.online https://raw.githubusercontent.com http://localhost:8000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   # HSTS：Cloudflare 已提供 HTTPS，显式声明一年并允许预加载
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 

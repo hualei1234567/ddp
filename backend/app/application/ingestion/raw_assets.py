@@ -94,6 +94,9 @@ class RawAssetUseCases:
             raise ResourceNotFoundError("原始资产", asset_id)
         return asset
 
+    def list_for_episode(self, scope: ProjectScope, episode_id: UUID) -> list[RawAsset]:
+        return self._assets.list_for_episode(scope, episode_id)
+
     @property
     def _guard(self) -> IdempotencyGuard:
         if self._idempotency is None:

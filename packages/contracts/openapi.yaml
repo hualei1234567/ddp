@@ -761,6 +761,8 @@ paths:
     $ref: "./fragments/paths.stage2.yaml#/episodeTimeSyncAnalysis"
   /api/v1/projects/{project_id}/episodes/{episode_id}/video-frames:
     $ref: "./fragments/paths.stage2.yaml#/episodeVideoFrames"
+  /api/v1/projects/{project_id}/episodes/{episode_id}/camera-streams:
+    $ref: "./fragments/paths.stage2.yaml#/episodeCameraStreams"
   /api/v1/projects/{project_id}/episodes/{episode_id}/actions/{action}:
     $ref: "./fragments/paths.stage2.yaml#/episodeActions"
   /api/v1/projects/{project_id}/episodes/{episode_id}/revisions:
@@ -1499,6 +1501,7 @@ components:
     EpisodePage: {$ref: "./fragments/schemas.stage2.yaml#/EpisodePage"}
     VideoFrame: {$ref: "./fragments/schemas.stage2.yaml#/VideoFrame"}
     EpisodeVideoFramesResponse: {$ref: "./fragments/schemas.stage2.yaml#/EpisodeVideoFramesResponse"}
+    EpisodeCameraStreamsResponse: {$ref: "./fragments/schemas.stage2.yaml#/EpisodeCameraStreamsResponse"}
     StreamSyncProfile: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncProfile"}
     StreamSyncWindow: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncWindow"}
     StreamSyncAnalysisRequest: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncAnalysisRequest"}

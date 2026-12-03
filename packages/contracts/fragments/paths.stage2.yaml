@@ -523,6 +523,22 @@ episodeVideoFrames:
       "404": {$ref: "../openapi.yaml#/components/responses/NotFound"}
       "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
       "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
+episodeCameraStreams:
+  parameters:
+    - $ref: "../openapi.yaml#/components/parameters/ProjectId"
+    - $ref: "../openapi.yaml#/components/parameters/EpisodeId"
+  get:
+    operationId: listEpisodeCameraStreams
+    tags: [episodes]
+    summary: Episode 真实多视角视频流清单
+    description: 返回已通过项目隔离校验的真实视频资产短时 Range 流地址；前端不得用示意图替代缺失媒体。
+    responses:
+      "200": {description: 真实多视角视频流清单, content: {application/json: {schema: {$ref: "../openapi.yaml#/components/schemas/EpisodeCameraStreamsResponse"}}}}
+      "401": {$ref: "../openapi.yaml#/components/responses/Unauthorized"}
+      "403": {$ref: "../openapi.yaml#/components/responses/Forbidden"}
+      "404": {$ref: "../openapi.yaml#/components/responses/NotFound"}
+      "422": {$ref: "../openapi.yaml#/components/responses/UnprocessableEntity"}
+      "429": {$ref: "../openapi.yaml#/components/responses/TooManyRequests"}
 episodeActions:
   parameters:
     - $ref: "../openapi.yaml#/components/parameters/ProjectId"

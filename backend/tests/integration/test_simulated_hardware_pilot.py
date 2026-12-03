@@ -9,7 +9,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-
 from app.domain.episodes.sync_analysis import StreamSyncProfile, analyze_stream_sync
 from app.domain.episodes.sync_drift import StreamWindow
 from app.infrastructure.processing.video_adapter import FfprobeVideoDecoder
@@ -23,9 +22,11 @@ def test_simulated_so101_hardware_pilot_closed_loop(tmp_path: Path) -> None:
     """仿真 SO-101 机械臂 + 相机采集 -> MP4 解码 -> 状态流对齐 -> 同步报告。"""
     # 1. 仿真相机采集生成真实 MP4
     cam_mp4 = tmp_path / "sim_so101_cam_wrist.mp4"
+    ffmpeg = shutil.which("ffmpeg")
+    assert ffmpeg is not None
     proc = subprocess.run(  # noqa: S603
         [
-            "ffmpeg",
+            ffmpeg,
             "-y",
             "-f",
             "lavfi",
@@ -53,14 +54,26 @@ def test_simulated_so101_hardware_pilot_closed_loop(tmp_path: Path) -> None:
     decoder = FfprobeVideoDecoder(_SimReader(), max_object_bytes=10 * 1024 * 1024)
     frames = decoder.decode(asset_id=uuid4(), storage_reference=str(cam_mp4), stream_id="cam_wrist")
     assert len(frames) >= 8
-    pts_ns = [int(Decimal(str(f.pts_time)) * Decimal(1_000_000_000)) for f in frames if f.pts_time is not None]
+    pts_ns = [
+        int(Decimal(str(frame.pts_time)) * Decimal(1_000_000_000))
+        for frame in frames
+        if frame.pts_time is not None
+    ]
     assert len(pts_ns) >= 8
 
     # 3. 仿真 SO-101 关节状态流（与相机时间戳对齐）与跨模态同步分析
     report = analyze_stream_sync(
         [
-            StreamWindow(stream_id="cam_wrist", start_time_ns=pts_ns[0], end_time_ns=pts_ns[-1]),
-            StreamWindow(stream_id="so101_joints", start_time_ns=pts_ns[0] + 1_000_000, end_time_ns=pts_ns[-1] + 1_000_000),
+            StreamWindow(
+                stream_id="cam_wrist",
+                start_time_ns=pts_ns[0],
+                end_time_ns=pts_ns[-1],
+            ),
+            StreamWindow(
+                stream_id="so101_joints",
+                start_time_ns=pts_ns[0] + 1_000_000,
+                end_time_ns=pts_ns[-1] + 1_000_000,
+            ),
         ],
         {
             "cam_wrist": StreamSyncProfile(declared_frame_count=len(pts_ns)),

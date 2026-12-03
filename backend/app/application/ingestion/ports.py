@@ -125,6 +125,8 @@ class RawAssetRepository(Protocol):
         limit: int = 20,
     ) -> list[RawAsset]: ...
 
+    def list_for_episode(self, scope: ProjectScope, episode_id: UUID) -> list[RawAsset]: ...
+
     def list_source_types(
         self,
         scope: ProjectScope,

@@ -32,6 +32,7 @@ from app.api.v1 import (
     datasource_routes,
     devices,
     edge_agent_routes,
+    episode_media,
     episode_time_sync,
     episodes,
     evaluation_routes,
@@ -88,6 +89,7 @@ api_router.include_router(location_routes.router)
 api_router.include_router(uploads.router)
 api_router.include_router(ingestion_jobs.router)
 api_router.include_router(episodes.router)
+api_router.include_router(episode_media.router)
 # 多流时间同步增强分析（V61-007）：纯计算只读端点。
 api_router.include_router(episode_time_sync.router)
 api_router.include_router(lineage.router)
