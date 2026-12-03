@@ -62,6 +62,19 @@ const CAMERAS: readonly CameraSpec[] = [
   { id: "cam_third_person", label: "第三视角全局 (cam_third_person)", accent: "#fbbf24", phaseOffset: 4.1 },
 ];
 
+const SUCCESS_ACTIONS = [
+  "抓取成功",
+  "放置成功",
+  "对准到位",
+  "开合/铰接完成",
+  "插接/装配到位",
+  "倾倒/注水完成",
+  "展平/折叠完成",
+  "双臂交接成功",
+  "异常恢复成功",
+  "终态验收达标",
+];
+
 const FAILURE_REASONS = [
   "抓空 / 未闭合",
   "物体滑移掉落",
@@ -69,6 +82,8 @@ const FAILURE_REASONS = [
   "装配卡滞",
   "视觉严重遮挡",
   "末端姿态偏移",
+  "放置歪斜/翻倒",
+  "双臂协同失步",
 ];
 
 const DEFAULT_VISIBLE_TRACKS: TrackKey[] = ["L1", "L2", "L3"];
@@ -250,6 +265,9 @@ export default function EpisodeMultiviewAnnotationStudio({
   const [playheadSeconds, setPlayheadSeconds] = useState<number>(0);
 
   const [markerLevel, setMarkerLevel] = useState<MarkerLevel>("L3");
+  const [successAction, setSuccessAction] = useState<string>(
+    SUCCESS_ACTIONS[0] ?? "抓取成功",
+  );
   const [failureReason, setFailureReason] = useState<string>(
     FAILURE_REASONS[0] ?? "抓空 / 未闭合",
   );
@@ -369,7 +387,7 @@ export default function EpisodeMultiviewAnnotationStudio({
       const frame = Math.round(playheadSeconds * fps);
       const label =
         kind === "success"
-          ? `✓ ${markerLevel} 成功 F${frame}`
+          ? `✓ ${markerLevel} 成功 F${frame} · ${successAction}`
           : `✕ ${markerLevel} 失败 F${frame} · ${failureReason}`;
       updateSegments((prev) => [
         ...prev,
@@ -379,12 +397,21 @@ export default function EpisodeMultiviewAnnotationStudio({
           label,
           startSeconds: startSec,
           endSeconds: endSec,
-          note: kind === "failure" ? failureReason : undefined,
+          note: kind === "success" ? successAction : failureReason,
         },
       ]);
       message.success(`已标记 ${label}`);
     },
-    [markerLevel, durationSeconds, playheadSeconds, segments, fps, failureReason, updateSegments],
+    [
+      markerLevel,
+      durationSeconds,
+      playheadSeconds,
+      segments,
+      fps,
+      successAction,
+      failureReason,
+      updateSegments,
+    ],
   );
 
   useEffect(() => {
@@ -625,6 +652,13 @@ export default function EpisodeMultiviewAnnotationStudio({
               { value: "L2", label: "归属: L2层" },
               { value: "L3", label: "归属: L3层" },
             ]}
+          />
+          <Select
+            size="small"
+            style={{ width: 130 }}
+            value={successAction}
+            onChange={setSuccessAction}
+            options={SUCCESS_ACTIONS.map((a) => ({ value: a, label: a }))}
           />
           <Button
             size="small"
