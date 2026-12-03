@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 58 张卡片**：DRAFT 0 / ACTIVE 58 / SUPERSEDED 0 / DEPRECATED 0
+**总计 59 张卡片**：DRAFT 0 / ACTIVE 59 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 58 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 59 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（45）
+## INC · 事故与缺陷复盘（46）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -81,6 +81,7 @@
 | [MEM-INC-043](incidents/MEM-INC-043-env-var-name-typo-silently-ignored.md) | 环境变量名写错导致「无法注册」，且 TestClient 全绿掩盖了它 | ACTIVE | 1 | `cors`, `csp`, `deployment`, `dns`, `env-var`, `false-negative`, `launchd`, `silent-failure` |
 | [MEM-INC-044](incidents/MEM-INC-044-make-check-env-and-python312.md) | 本地 make check 受环境污染与 Python 3.12 弃用告警影响 | ACTIVE | 1 | `botocore`, `environment-isolation`, `make-check`, `pytest`, `python312`, `sqlite`, `warning` |
 | [MEM-INC-045](incidents/MEM-INC-045-memory-nebula-service-id.md) | 记忆星云上游服务标识漂移导致探活与同步被误判离线 | ACTIVE | 1 | `healthcheck`, `launchd`, `local-service`, `memory-nebula`, `service-id`, `sync` |
+| [MEM-INC-046](incidents/MEM-INC-046-timeline-frame-boundary-overlap.md) | 时间轴秒级取整与帧显示语义造成 60/60 假重叠 | ACTIVE | 1 | `annotation`, `frame-boundary`, `frontend`, `multiview`, `overlap`, `timeline` |
 
 ## CHG · 变更记录（4）
 
@@ -136,6 +137,7 @@
 - `aggregate-stats`：MEM-CHG-004
 - `alembic`：MEM-INC-013, MEM-INC-018, MEM-INC-019, MEM-INC-020, MEM-INC-037
 - `alert-receiver`：MEM-INC-032
+- `annotation`：MEM-INC-046
 - `api-contract`：MEM-INC-015, MEM-INC-016, MEM-INC-017
 - `app-package`：MEM-INC-032
 - `archive`：MEM-OPS-002
@@ -215,7 +217,9 @@
 - `foreign-key`：MEM-INC-026
 - `format`：MEM-DEC-001
 - `formatting`：MEM-INC-034
+- `frame-boundary`：MEM-INC-046
 - `frame-level`：MEM-REQ-001
+- `frontend`：MEM-INC-046
 - `frontend-parser`：MEM-INC-039
 - `gate`：MEM-SOP-001
 - `git`：MEM-INC-036
@@ -261,6 +265,7 @@
 - `minio`：MEM-INC-009, MEM-OPS-001
 - `model-naming`：MEM-INC-019
 - `multiple-heads`：MEM-INC-018
+- `multiview`：MEM-INC-046
 - `n-plus-1`：MEM-INC-024
 - `naive-datetime`：MEM-INC-022, MEM-INC-029
 - `namespace-collision`：MEM-INC-032
@@ -273,6 +278,7 @@
 - `optimistic-lock`：MEM-INC-011, MEM-INC-031
 - `outbound`：MEM-INC-028
 - `outbox`：MEM-CHG-001, MEM-INC-001, MEM-INC-003, MEM-INC-027, MEM-OPS-002
+- `overlap`：MEM-INC-046
 - `pagination`：MEM-INC-007
 - `pairwise`：MEM-DEC-002
 - `parallel`：MEM-INC-009, MEM-SOP-002, MEM-SOP-003
@@ -359,6 +365,7 @@
 - `testing`：MEM-INC-042
 - `threshold`：MEM-OPS-002
 - `time-sensitive`：MEM-INC-009
+- `timeline`：MEM-INC-046
 - `timestamp`：MEM-INC-008
 - `timestamp-normalize`：MEM-INC-033
 - `timezone`：MEM-INC-022, MEM-INC-041
