@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: E501
 """幂等灌入 120+ 具身智能标准原子技能库（源自 OXE / AgiBot World / RoboCasa / BridgeData V2 / DROID / CALVIN / RLBench / Ego4D）。
 
 用法：
@@ -13,11 +14,10 @@ import argparse
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
-
 from app.infrastructure.db.models.atomic_skills import AtomicSkillExpertModel
 from app.infrastructure.db.models.identity import ProjectMember, User
 from app.infrastructure.db.session import get_session_factory
+from sqlalchemy import select
 
 DEFAULT_PROJECT_ID = UUID("5885d2ff-a1b1-4d31-ac46-772284ddd3f9")
 DEFAULT_ADMIN_EMAIL = "admin@ddp.local"
