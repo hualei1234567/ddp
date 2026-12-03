@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import AnnotationConflictModal from "../../components/annotation/AnnotationConflictModal";
 import AtomicActionSelectorCard from "../../components/annotation/AtomicActionSelectorCard";
+import EpisodeMultiviewAnnotationStudio from "../../components/annotation/EpisodeMultiviewAnnotationStudio";
 import OverdueSummaryCard from "../../components/annotation/OverdueSummaryCard";
 import WorkbenchBody from "../../components/annotation/WorkbenchBody";
 import PageContainer from "../../components/ui/PageContainer";
@@ -378,6 +379,11 @@ function WorkbenchContent({
           {recovery.persistenceWarning}
         </Typography.Paragraph>
       ) : null}
+      <EpisodeMultiviewAnnotationStudio
+        projectId={projectId}
+        assignmentId={assignmentId}
+        episodes={data?.episodes ?? []}
+      />
       <AtomicActionSelectorCard
         projectId={projectId}
         targetId={assignmentId}

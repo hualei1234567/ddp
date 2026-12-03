@@ -1,0 +1,713 @@
+import {
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  DeleteOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
+  StepBackwardOutlined,
+  StepForwardOutlined,
+  VideoCameraOutlined,
+} from "@ant-design/icons";
+import {
+  Button,
+  Card,
+  Segmented,
+  Select,
+  Space,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+} from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { atomicSkillsApi, type AnnotationAtomicAction } from "../../services/atomicSkills";
+import { formatPlaybackClock } from "../../services/media";
+import AnnotationTimeline, { type TimelineSegment } from "./AnnotationTimeline";
+
+export interface StudioEpisodeItem {
+  episode_id: string;
+  code?: string | null;
+  duration_ms?: number | null;
+}
+
+type ViewLayout = "1x1" | "1x2" | "3-view" | "2x2";
+
+interface FrameMarker {
+  id: string;
+  kind: "success" | "failure";
+  frameIndex: number;
+  seconds: number;
+  reason?: string;
+}
+
+interface CustomSegment {
+  id: string;
+  label: string;
+  track: "atomic" | "composite";
+  startSeconds: number;
+  endSeconds: number;
+}
+
+interface StudioState {
+  markers: FrameMarker[];
+  segments: CustomSegment[];
+}
+
+interface CameraSpec {
+  id: string;
+  label: string;
+  shortLabel: string;
+  accent: string;
+  phaseOffset: number;
+}
+
+const CAMERAS: readonly CameraSpec[] = [
+  { id: "cam_head", label: "主视角 / 顶视 (cam_head)", shortLabel: "主视角", accent: "#38bdf8", phaseOffset: 0 },
+  { id: "cam_wrist_left", label: "左腕相机 (cam_wrist_left)", shortLabel: "左腕", accent: "#34d399", phaseOffset: 1.4 },
+  { id: "cam_wrist_right", label: "右腕相机 (cam_wrist_right)", shortLabel: "右腕", accent: "#a78bfa", phaseOffset: 2.8 },
+  { id: "cam_third_person", label: "第三视角全局 (cam_third_person)", shortLabel: "第三视角", accent: "#fbbf24", phaseOffset: 4.1 },
+];
+
+const FAILURE_REASONS = [
+  "抓空 / 未闭合",
+  "物体滑移掉落",
+  "碰撞超力矩",
+  "装配卡滞",
+  "视觉严重遮挡",
+  "末端姿态偏移",
+];
+
+const DEFAULT_FPS = 30;
+const DEFAULT_DURATION = 12;
+
+function storageKey(projectId: string, assignmentId: string, episodeId: string): string {
+  return `ddp.workbench.studio.v1:${projectId}:${assignmentId}:${episodeId}`;
+}
+
+function loadStudioState(key: string): StudioState {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return { markers: [], segments: [] };
+    const parsed = JSON.parse(raw) as Partial<StudioState>;
+    return {
+      markers: Array.isArray(parsed.markers) ? parsed.markers : [],
+      segments: Array.isArray(parsed.segments) ? parsed.segments : [],
+    };
+  } catch {
+    return { markers: [], segments: [] };
+  }
+}
+
+function saveStudioState(key: string, state: StudioState): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    // 忽略配额异常
+  }
+}
+
+function CameraCanvasViewport({
+  camera,
+  playheadSeconds,
+  durationSeconds,
+  fps,
+  activeMarker,
+}: {
+  camera: CameraSpec;
+  playheadSeconds: number;
+  durationSeconds: number;
+  fps: number;
+  activeMarker: FrameMarker | null;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frameIndex = Math.round(playheadSeconds * fps);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const t = playheadSeconds + camera.phaseOffset;
+    const progress = durationSeconds > 0 ? playheadSeconds / durationSeconds : 0;
+
+    // 深色工业监看底色
+    ctx.fillStyle = "#0b1120";
+    ctx.fillRect(0, 0, w, h);
+
+    // 透视标定网格
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= w; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= h; y += 28) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // 仿真机械臂末端轨迹与目标物投影
+    const cx = w * 0.5 + Math.sin(t * 1.4) * (w * 0.22);
+    const cy = h * 0.52 + Math.cos(t * 1.1) * (h * 0.2);
+
+    ctx.strokeStyle = camera.accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.12, h * 0.85);
+    ctx.quadraticCurveTo(w * 0.36, h * 0.32, cx, cy);
+    ctx.stroke();
+
+    // 目标抓点框
+    ctx.strokeStyle = activeMarker?.kind === "failure" ? "#ef4444" : activeMarker?.kind === "success" ? "#22c55e" : camera.accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - 18, cy - 14, 36, 28);
+
+    // 中心十字准星
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, cy);
+    ctx.lineTo(cx + 8, cy);
+    ctx.moveTo(cx, cy - 8);
+    ctx.lineTo(cx, cy + 8);
+    ctx.stroke();
+
+    // 底部进度条指示
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.fillRect(10, h - 10, w - 20, 4);
+    ctx.fillStyle = camera.accent;
+    ctx.fillRect(10, h - 10, (w - 20) * Math.min(Math.max(progress, 0), 1), 4);
+  }, [camera, playheadSeconds, durationSeconds, activeMarker]);
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        borderRadius: 8,
+        overflow: "hidden",
+        border:
+          activeMarker?.kind === "success"
+            ? "2px solid #22c55e"
+            : activeMarker?.kind === "failure"
+              ? "2px solid #ef4444"
+              : "1px solid #1e293b",
+        background: "#0b1120",
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        width={420}
+        height={210}
+        style={{ width: "100%", height: "100%", display: "block", minHeight: 165 }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: 8,
+          left: 8,
+          display: "flex",
+          gap: 6,
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+      >
+        <Tag color="geekblue" style={{ margin: 0, fontSize: 11 }}>
+          {camera.label}
+        </Tag>
+        {activeMarker && (
+          <Tag
+            color={activeMarker.kind === "success" ? "success" : "error"}
+            style={{ margin: 0, fontSize: 11 }}
+          >
+            {activeMarker.kind === "success"
+              ? `✓ 成功帧 #${activeMarker.frameIndex}`
+              : `✕ 失败帧 #${activeMarker.frameIndex}${activeMarker.reason ? ` · ${activeMarker.reason}` : ""}`}
+          </Tag>
+        )}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          top: 8,
+          right: 8,
+          background: "rgba(15, 23, 42, 0.78)",
+          color: "#e2e8f0",
+          padding: "2px 8px",
+          borderRadius: 4,
+          fontSize: 11,
+          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+        }}
+      >
+        F{String(frameIndex).padStart(4, "0")} · {formatPlaybackClock(playheadSeconds)}
+      </div>
+    </div>
+  );
+}
+
+interface Props {
+  projectId: string;
+  assignmentId: string;
+  episodes: readonly StudioEpisodeItem[];
+}
+
+export default function EpisodeMultiviewAnnotationStudio({
+  projectId,
+  assignmentId,
+  episodes,
+}: Props) {
+  const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>(
+    episodes[0]?.episode_id ?? "default-episode",
+  );
+  const [layout, setLayout] = useState<ViewLayout>("2x2");
+  const [playing, setPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [playheadSeconds, setPlayheadSeconds] = useState<number>(0);
+  const [failureReason, setFailureReason] = useState<string>(
+    FAILURE_REASONS[0] ?? "抓空 / 未闭合",
+  );
+  const [newSegmentLabel, setNewSegmentLabel] = useState<string>("抓取与搬运片段");
+  const [newSegmentTrack, setNewSegmentTrack] = useState<"atomic" | "composite">("atomic");
+  const [bindings, setBindings] = useState<AnnotationAtomicAction[]>([]);
+
+  useEffect(() => {
+    const first = episodes[0];
+    if (first && !episodes.some((e) => e.episode_id === selectedEpisodeId)) {
+      setSelectedEpisodeId(first.episode_id);
+    }
+  }, [episodes, selectedEpisodeId]);
+
+  const currentEpisode = useMemo(
+    () => episodes.find((e) => e.episode_id === selectedEpisodeId) ?? null,
+    [episodes, selectedEpisodeId],
+  );
+
+  const durationSeconds = useMemo(() => {
+    if (currentEpisode && currentEpisode.duration_ms && currentEpisode.duration_ms > 0) {
+      return Math.max(2, Number((currentEpisode.duration_ms / 1000).toFixed(2)));
+    }
+    return DEFAULT_DURATION;
+  }, [currentEpisode]);
+
+  const fps = DEFAULT_FPS;
+  const totalFrames = Math.max(1, Math.round(durationSeconds * fps));
+  const currentFrame = Math.min(totalFrames, Math.round(playheadSeconds * fps));
+
+  const stateKey = storageKey(projectId, assignmentId, selectedEpisodeId);
+  const [studio, setStudio] = useState<StudioState>(() => loadStudioState(stateKey));
+
+  useEffect(() => {
+    setStudio(loadStudioState(stateKey));
+    setPlayheadSeconds(0);
+    setPlaying(false);
+  }, [stateKey]);
+
+  const updateStudio = useCallback(
+    (updater: (prev: StudioState) => StudioState) => {
+      setStudio((prev) => {
+        const next = updater(prev);
+        saveStudioState(stateKey, next);
+        return next;
+      });
+    },
+    [stateKey],
+  );
+
+  useEffect(() => {
+    atomicSkillsApi
+      .listBindings(projectId, assignmentId, "ASSIGNMENT")
+      .then((res) => setBindings(res.items))
+      .catch(() => setBindings([]));
+  }, [projectId, assignmentId]);
+
+  // 播放驱动
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now();
+    let rafId = 0;
+    const tick = (now: number) => {
+      const dt = ((now - last) / 1000) * playbackRate;
+      last = now;
+      setPlayheadSeconds((prev) => {
+        const next = prev + dt;
+        if (next >= durationSeconds) {
+          setPlaying(false);
+          return durationSeconds;
+        }
+        return next;
+      });
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, playbackRate, durationSeconds]);
+
+  const markFrame = useCallback(
+    (kind: "success" | "failure") => {
+      const sec = Number(playheadSeconds.toFixed(3));
+      const frame = Math.round(sec * fps);
+      const marker: FrameMarker = {
+        id: `${kind}-${Date.now()}`,
+        kind,
+        frameIndex: frame,
+        seconds: sec,
+        reason: kind === "failure" ? failureReason : undefined,
+      };
+      updateStudio((prev) => ({
+        ...prev,
+        markers: [...prev.markers, marker].sort((a, b) => a.seconds - b.seconds),
+      }));
+      message.success(
+        kind === "success"
+          ? `已标记成功帧 F${frame} (${formatPlaybackClock(sec)})`
+          : `已标记失败帧 F${frame}：${failureReason}`,
+      );
+    },
+    [playheadSeconds, fps, failureReason, updateStudio],
+  );
+
+  const stepFrame = useCallback(
+    (delta: number) => {
+      setPlaying(false);
+      setPlayheadSeconds((prev) => {
+        const next = prev + delta / fps;
+        return Math.min(Math.max(0, next), durationSeconds);
+      });
+    },
+    [fps, durationSeconds],
+  );
+
+  const visibleCameras = useMemo(() => {
+    if (layout === "1x1") return CAMERAS.slice(0, 1);
+    if (layout === "1x2") return CAMERAS.slice(0, 2);
+    if (layout === "3-view") return CAMERAS.slice(0, 3);
+    return CAMERAS;
+  }, [layout]);
+
+  const activeMarker = useMemo(() => {
+    return (
+      studio.markers.find((m) => Math.abs(m.seconds - playheadSeconds) <= 0.15) ?? null
+    );
+  }, [studio.markers, playheadSeconds]);
+
+  // 汇总时间轴多轨道片段（绑定原子技能 + 自定义片段 + 成功帧 + 失败帧）
+  const timelineSegments = useMemo<TimelineSegment[]>(() => {
+    const segs: TimelineSegment[] = [];
+    const span = durationSeconds / Math.max(bindings.length, 1);
+    bindings.forEach((b, idx) => {
+      segs.push({
+        key: `bind-${b.binding_id}`,
+        label: `${b.action_id} (${b.fps_interval.label})`,
+        startSeconds: Number((idx * span).toFixed(2)),
+        endSeconds: Number(Math.min(durationSeconds, (idx + 1) * span).toFixed(2)),
+        tone: "primary",
+        track: "atomic",
+      });
+    });
+    studio.segments.forEach((s) => {
+      segs.push({
+        key: s.id,
+        segmentId: s.id,
+        label: s.label,
+        startSeconds: s.startSeconds,
+        endSeconds: s.endSeconds,
+        tone: s.track === "composite" ? "primary" : "success",
+        track: s.track,
+      });
+    });
+    studio.markers.forEach((m) => {
+      const half = Math.max(0.12, durationSeconds * 0.015);
+      segs.push({
+        key: m.id,
+        segmentId: m.id,
+        label:
+          m.kind === "success"
+            ? `✓ 成功帧 F${m.frameIndex}`
+            : `✕ 失败帧 F${m.frameIndex}${m.reason ? ` · ${m.reason}` : ""}`,
+        startSeconds: Math.max(0, m.seconds - half),
+        endSeconds: Math.min(durationSeconds, m.seconds + half),
+        tone: m.kind === "success" ? "success" : "warning",
+        track: m.kind,
+      });
+    });
+    return segs;
+  }, [bindings, studio.segments, studio.markers, durationSeconds]);
+
+  const successCount = studio.markers.filter((m) => m.kind === "success").length;
+  const failureCount = studio.markers.filter((m) => m.kind === "failure").length;
+
+  return (
+    <Card
+      size="small"
+      style={{ marginTop: 16, marginBottom: 16 }}
+      title={
+        <Space wrap>
+          <VideoCameraOutlined />
+          <span>Episode 多视角视频播放器与时间轴标注工作区</span>
+          <Tag color="blue">{fps} fps</Tag>
+          <Tag color="green">成功帧: {successCount}</Tag>
+          <Tag color="red">失败帧: {failureCount}</Tag>
+        </Space>
+      }
+      extra={
+        <Space wrap>
+          {episodes.length > 0 && (
+            <Select
+              size="small"
+              style={{ width: 220 }}
+              value={selectedEpisodeId}
+              onChange={setSelectedEpisodeId}
+              options={episodes.map((ep) => ({
+                value: ep.episode_id,
+                label: ep.code || ep.episode_id.slice(0, 8),
+              }))}
+            />
+          )}
+          <Segmented
+            size="small"
+            value={layout}
+            onChange={(val) => setLayout(val as ViewLayout)}
+            options={[
+              { label: "单视图", value: "1x1" },
+              { label: "双视图", value: "1x2" },
+              { label: "三视图 (1+2)", value: "3-view" },
+              { label: "四视图 (2×2)", value: "2x2" },
+            ]}
+          />
+        </Space>
+      }
+    >
+      {/* 1. 多视角同步视图画布 */}
+      <div
+        style={{
+          display: "grid",
+          gap: 10,
+          gridTemplateColumns:
+            layout === "1x1"
+              ? "1fr"
+              : layout === "3-view"
+                ? "1fr 1fr"
+                : "1fr 1fr",
+        }}
+      >
+        {visibleCameras.map((cam, idx) => (
+          <div
+            key={cam.id}
+            style={layout === "3-view" && idx === 0 ? { gridColumn: "1 / span 2" } : undefined}
+          >
+            <CameraCanvasViewport
+              camera={cam}
+              playheadSeconds={playheadSeconds}
+              durationSeconds={durationSeconds}
+              fps={fps}
+              activeMarker={activeMarker}
+            />
+          </div>
+        ))}
+      </div>
+
+      {/* 2. 播控与成功帧/失败帧打点工具栏 */}
+      <Space
+        wrap
+        style={{
+          width: "100%",
+          justifyContent: "space-between",
+          marginTop: 12,
+          padding: "8px 12px",
+          background: "#f8fafc",
+          borderRadius: 8,
+          border: "1px solid #e2e8f0",
+        }}
+      >
+        <Space wrap>
+          <Button
+            type="primary"
+            size="small"
+            icon={playing ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
+            onClick={() => {
+              if (!playing && playheadSeconds >= durationSeconds) {
+                setPlayheadSeconds(0);
+              }
+              setPlaying((p) => !p);
+            }}
+          >
+            {playing ? "暂停" : "播放"}
+          </Button>
+          <Tooltip title="上一帧">
+            <Button size="small" icon={<StepBackwardOutlined />} onClick={() => stepFrame(-1)} />
+          </Tooltip>
+          <Tooltip title="下一帧">
+            <Button size="small" icon={<StepForwardOutlined />} onClick={() => stepFrame(1)} />
+          </Tooltip>
+          <Select
+            size="small"
+            style={{ width: 80 }}
+            value={playbackRate}
+            onChange={setPlaybackRate}
+            options={[
+              { value: 0.25, label: "0.25x" },
+              { value: 0.5, label: "0.5x" },
+              { value: 1, label: "1.0x" },
+              { value: 2, label: "2.0x" },
+            ]}
+          />
+          <Typography.Text code>
+            帧 {currentFrame}/{totalFrames} · {formatPlaybackClock(playheadSeconds)} /{" "}
+            {formatPlaybackClock(durationSeconds)}
+          </Typography.Text>
+        </Space>
+
+        <Space wrap>
+          <Button
+            size="small"
+            style={{ background: "#16a34a", borderColor: "#16a34a", color: "#fff" }}
+            icon={<CheckCircleOutlined />}
+            onClick={() => markFrame("success")}
+          >
+            标记成功帧
+          </Button>
+          <Select
+            size="small"
+            style={{ width: 140 }}
+            value={failureReason}
+            onChange={setFailureReason}
+            options={FAILURE_REASONS.map((r) => ({ value: r, label: r }))}
+          />
+          <Button
+            size="small"
+            danger
+            type="primary"
+            icon={<CloseCircleOutlined />}
+            onClick={() => markFrame("failure")}
+          >
+            标记失败帧
+          </Button>
+        </Space>
+      </Space>
+
+      {/* 3. 已打点成功帧/失败帧快速跳转条 */}
+      {studio.markers.length > 0 && (
+        <Space wrap style={{ marginTop: 10 }}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            已打点关键帧（点击跳帧）：
+          </Typography.Text>
+          {studio.markers.map((m) => (
+            <Tag
+              key={m.id}
+              color={m.kind === "success" ? "success" : "error"}
+              style={{ cursor: "pointer" }}
+              onClick={() => {
+                setPlaying(false);
+                setPlayheadSeconds(m.seconds);
+              }}
+              closable
+              onClose={(e) => {
+                e.preventDefault();
+                updateStudio((prev) => ({
+                  ...prev,
+                  markers: prev.markers.filter((x) => x.id !== m.id),
+                }));
+              }}
+            >
+              {m.kind === "success" ? "✓ 成功" : "✕ 失败"} F{m.frameIndex} (
+              {formatPlaybackClock(m.seconds)}){m.reason ? ` · ${m.reason}` : ""}
+            </Tag>
+          ))}
+        </Space>
+      )}
+
+      {/* 4. 下方多轨道时间轴标注（复用 AnnotationTimeline） */}
+      <div style={{ marginTop: 14 }}>
+        <Space wrap style={{ marginBottom: 8, width: "100%", justifyContent: "space-between" }}>
+          <Typography.Text strong>
+            多轨道时间轴标注（点击定位播放头，拖拽框选新建片段，拖边界调整起止）
+          </Typography.Text>
+          <Space size={6}>
+            <Select
+              size="small"
+              style={{ width: 130 }}
+              value={newSegmentTrack}
+              onChange={setNewSegmentTrack}
+              options={[
+                { value: "atomic", label: "框选入: 原子轨道" },
+                { value: "composite", label: "框选入: 组合轨道" },
+              ]}
+            />
+            <Select
+              size="small"
+              style={{ width: 160 }}
+              value={newSegmentLabel}
+              onChange={setNewSegmentLabel}
+              options={[
+                { value: "抓取与搬运片段", label: "抓取与搬运片段" },
+                { value: "双臂协同旋拧片段", label: "双臂协同旋拧片段" },
+                { value: "精准放置与回撤", label: "精准放置与回撤" },
+                { value: "异常重抓恢复段", label: "异常重抓恢复段" },
+              ]}
+            />
+            {studio.segments.length > 0 && (
+              <Button
+                size="small"
+                icon={<DeleteOutlined />}
+                onClick={() => updateStudio((prev) => ({ ...prev, segments: [] }))}
+              >
+                清空自定义片段
+              </Button>
+            )}
+          </Space>
+        </Space>
+
+        <AnnotationTimeline
+          durationSeconds={durationSeconds}
+          playheadSeconds={playheadSeconds}
+          segments={timelineSegments}
+          lanes={[
+            { key: "composite", label: "组合技能轨道" },
+            { key: "atomic", label: "原子技能轨道" },
+            { key: "success", label: "成功帧轨道" },
+            { key: "failure", label: "失败帧轨道" },
+          ]}
+          onSeek={(sec) => {
+            setPlaying(false);
+            setPlayheadSeconds(sec);
+          }}
+          onSelectRange={(start, end) => {
+            if (end - start < 0.1) return;
+            const seg: CustomSegment = {
+              id: `seg-${Date.now()}`,
+              label: newSegmentLabel,
+              track: newSegmentTrack,
+              startSeconds: Number(start.toFixed(2)),
+              endSeconds: Number(end.toFixed(2)),
+            };
+            updateStudio((prev) => ({ ...prev, segments: [...prev.segments, seg] }));
+            message.success(
+              `已在「${newSegmentTrack === "composite" ? "组合技能" : "原子技能"}轨道」新增片段 ${formatPlaybackClock(start)} ~ ${formatPlaybackClock(end)}`,
+            );
+          }}
+          onSegmentResize={(segmentId, start, end) => {
+            updateStudio((prev) => ({
+              ...prev,
+              segments: prev.segments.map((s) =>
+                s.id === segmentId
+                  ? { ...s, startSeconds: Number(start.toFixed(2)), endSeconds: Number(end.toFixed(2)) }
+                  : s,
+              ),
+            }));
+          }}
+          onSegmentDelete={(segmentId) => {
+            updateStudio((prev) => ({
+              ...prev,
+              segments: prev.segments.filter((s) => s.id !== segmentId),
+              markers: prev.markers.filter((m) => m.id !== segmentId),
+            }));
+          }}
+        />
+      </div>
+    </Card>
+  );
+}
