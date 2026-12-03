@@ -23,8 +23,14 @@ echo "[2/10] 后端 pytest + 覆盖率门槛"
 # 门槛 85%（实测基线 90%，留 5 点余量）。降门槛等同于降低验收标准——
 # 未覆盖就补真实用例，禁止为过门槛写无断言测试。
 # 用 `coverage run` 而非 pytest-cov：少一个依赖，且 fail-under 失败码可直接透传。
-(cd backend && .venv/bin/python -m coverage run -m pytest -q \
-  && .venv/bin/python -m coverage report --fail-under=85)
+# Python 3.12 的 coverage.py 可使用 sys.monitoring，实测覆盖率运行约快一倍；
+# Python 3.11 不支持该核心，继续使用默认 C tracer。
+coverage_env=()
+if "$PYTHON_BIN" -c 'import sys; raise SystemExit(sys.version_info < (3, 12))'; then
+  coverage_env=(COVERAGE_CORE=sysmon)
+fi
+(cd backend && env "${coverage_env[@]}" .venv/bin/python -m coverage run -m pytest -q \
+  && env "${coverage_env[@]}" .venv/bin/python -m coverage report --fail-under=85)
 
 echo "[3/10] 前端类型检查 / ESLint / 单元测试"
 (cd apps/web && npm run typecheck && npm run lint && npm test)

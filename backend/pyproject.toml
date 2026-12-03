@@ -23,4 +23,5 @@ markers = [
 filterwarnings = [
   "error",
   "ignore:.*anyio.abc.BlockingPortal.*:DeprecationWarning",
+  "ignore:datetime\\.datetime\\.utcnow\\(\\) is deprecated.*:DeprecationWarning:botocore\\..*",
 ]

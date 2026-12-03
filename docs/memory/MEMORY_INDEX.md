@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 56 张卡片**：DRAFT 0 / ACTIVE 56 / SUPERSEDED 0 / DEPRECATED 0
+**总计 57 张卡片**：DRAFT 0 / ACTIVE 57 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 56 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 57 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（43）
+## INC · 事故与缺陷复盘（44）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -79,6 +79,7 @@
 | [MEM-INC-041](incidents/MEM-INC-041-naive-datetime-window-never-matches.md) | 时间窗聚合用 naive datetime，SQLite 上永远查不到数据 | ACTIVE | 1 | `datetime`, `silent-zero`, `sql-window`, `sqlite`, `timezone` |
 | [MEM-INC-042](incidents/MEM-INC-042-test-client-missing-storage-double.md) | 测试没注入对象存储替身，用例打到真实 S3 后报「存储不可用」 | ACTIVE | 1 | `ci-only-failure`, `dependency-injection`, `false-negative`, `object-storage`, `testing` |
 | [MEM-INC-043](incidents/MEM-INC-043-env-var-name-typo-silently-ignored.md) | 环境变量名写错导致「无法注册」，且 TestClient 全绿掩盖了它 | ACTIVE | 1 | `cors`, `csp`, `deployment`, `dns`, `env-var`, `false-negative`, `launchd`, `silent-failure` |
+| [MEM-INC-044](incidents/MEM-INC-044-make-check-env-and-python312.md) | 本地 make check 受环境污染与 Python 3.12 弃用告警影响 | ACTIVE | 1 | `botocore`, `environment-isolation`, `make-check`, `pytest`, `python312`, `sqlite`, `warning` |
 
 ## CHG · 变更记录（4）
 
@@ -148,6 +149,7 @@
 - `baseline`：MEM-SOP-004
 - `batch-alter-table`：MEM-INC-020
 - `bigint`：MEM-INC-008
+- `botocore`：MEM-INC-044
 - `boundary`：MEM-INC-011
 - `branch-audit`：MEM-INC-036
 - `budget`：MEM-INC-007
@@ -198,6 +200,7 @@
 - `enum`：MEM-DEC-001, MEM-INC-012
 - `env-state`：MEM-CHG-002
 - `env-var`：MEM-INC-043
+- `environment-isolation`：MEM-INC-044
 - `export`：MEM-CHG-002, MEM-INC-040
 - `fake-drift`：MEM-INC-031
 - `false-failure`：MEM-INC-034
@@ -243,6 +246,7 @@
 - `local-green-vs-ci-green`：MEM-INC-030
 - `magic-number`：MEM-INC-005
 - `maintenance`：MEM-OPS-002
+- `make-check`：MEM-INC-044
 - `mcap`：MEM-INC-004
 - `merge-conflict`：MEM-INC-015, MEM-INC-018
 - `metadata-only`：MEM-REQ-001
@@ -287,7 +291,8 @@
 - `processing-pipeline`：MEM-INC-033
 - `processing-run`：MEM-INC-011, MEM-INC-012
 - `projection`：MEM-INC-006, MEM-INC-007
-- `pytest`：MEM-INC-019, MEM-INC-032
+- `pytest`：MEM-INC-019, MEM-INC-032, MEM-INC-044
+- `python312`：MEM-INC-044
 - `query-count`：MEM-INC-024
 - `raw_asset`：MEM-INC-001
 - `readiness`：MEM-OPS-002
@@ -331,7 +336,7 @@
 - `sql-window`：MEM-INC-041
 - `sqlalchemy`：MEM-INC-013, MEM-INC-019, MEM-INC-026, MEM-INC-037
 - `sqlalchemy-events`：MEM-INC-024
-- `sqlite`：MEM-INC-013, MEM-INC-018, MEM-INC-020, MEM-INC-022, MEM-INC-029, MEM-INC-041
+- `sqlite`：MEM-INC-013, MEM-INC-018, MEM-INC-020, MEM-INC-022, MEM-INC-029, MEM-INC-041, MEM-INC-044
 - `ssrf`：MEM-INC-028, MEM-SOP-004
 - `stage`：MEM-INC-012
 - `stats`：MEM-CHG-004
@@ -367,6 +372,7 @@
 - `version-bump`：MEM-INC-015, MEM-INC-035, MEM-SOP-002
 - `version-conflict`：MEM-INC-011, MEM-INC-031
 - `video-chain`：MEM-INC-033
+- `warning`：MEM-INC-044
 - `webhook`：MEM-INC-023, MEM-INC-027, MEM-INC-029
 - `worker`：MEM-INC-001
 - `worktree`：MEM-INC-009, MEM-SOP-002

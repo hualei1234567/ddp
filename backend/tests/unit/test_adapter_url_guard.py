@@ -64,7 +64,11 @@ def _fake_dns(monkeypatch: pytest.MonkeyPatch, records: Mapping[str, list[str]])
 
 def _settings(**overrides: object) -> Settings:
     """测试用的最小配置；``_env_file=None`` 避免读到开发机上的 .env。"""
-    values: dict[str, Any] = {"env": "local"}
+    values: dict[str, Any] = {
+        "env": "local",
+        "training_adapter_allow_private": False,
+        "model_adapter_allow_private": False,
+    }
     values.update(overrides)
     return Settings(_env_file=None, **values)
 
