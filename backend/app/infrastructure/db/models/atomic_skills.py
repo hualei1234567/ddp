@@ -104,3 +104,71 @@ class AnnotationAtomicActionModel(Base):
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
     )
     created_by: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+
+
+class CompositeSkillModel(Base):
+    """组合原子技能（Macro Skill / Skill Graph）主表。"""
+
+    __tablename__ = "composite_skills"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "composite_key",
+            "version",
+            name="uq_composite_skill_project_key_version",
+        ),
+        Index("ix_composite_skills_project_enabled", "project_id", "enabled"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(Uuid, nullable=False, index=True)
+    composite_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    category: Mapped[str] = mapped_column(String(64), nullable=False, default="通用任务")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    pre_condition: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    post_condition: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    extension_config: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+    created_by: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    updated_by: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+
+
+class CompositeSkillStepModel(Base):
+    """组合技能的子原子技能步骤编排表（支持串行 SEQ / 并行 PARALLEL / 恢复 RECOVERY）。"""
+
+    __tablename__ = "composite_skill_steps"
+    __table_args__ = (
+        Index(
+            "ix_composite_skill_steps_composite_order",
+            "composite_skill_id",
+            "step_order",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    composite_skill_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("composite_skills.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    step_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    atomic_skill_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("atomic_skill_experts.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    execution_mode: Mapped[str] = mapped_column(String(24), nullable=False, default="SEQ")
+    parallel_group: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    optional: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    transition_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )

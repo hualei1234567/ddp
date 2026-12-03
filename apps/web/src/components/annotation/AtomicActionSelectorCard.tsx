@@ -18,6 +18,7 @@ import {
   atomicSkillsApi,
   type AnnotationAtomicAction,
   type AtomicSkill,
+  type CompositeSkill,
   type IntervalOverlapWarning,
 } from "../../services/atomicSkills";
 
@@ -43,6 +44,9 @@ export default function AtomicActionSelectorCard({
   const [notes, setNotes] = useState("");
 
   const [skills, setSkills] = useState<AtomicSkill[]>([]);
+  const [compositeSkills, setCompositeSkills] = useState<CompositeSkill[]>([]);
+  const [selectedCompositeId, setSelectedCompositeId] = useState<string | undefined>();
+  const [applyingComposite, setApplyingComposite] = useState(false);
   const [bindings, setBindings] = useState<AnnotationAtomicAction[]>([]);
   const [warnings, setWarnings] = useState<IntervalOverlapWarning[]>([]);
   const [loading, setLoading] = useState(false);
@@ -95,6 +99,34 @@ export default function AtomicActionSelectorCard({
     void loadBindings();
   }, [loadBindings]);
 
+  useEffect(() => {
+    atomicSkillsApi
+      .listCompositeSkills(projectId, { enabled: true })
+      .then((res) => setCompositeSkills(res.items))
+      .catch(() => setCompositeSkills([]));
+  }, [projectId]);
+
+  const handleApplyComposite = async () => {
+    if (!selectedCompositeId) return;
+    setApplyingComposite(true);
+    try {
+      const res = await atomicSkillsApi.applyCompositeSkill(projectId, selectedCompositeId, {
+        target_type: targetType,
+        target_id: targetId,
+        include_optional: true,
+      });
+      message.success(
+        `已套用组合技能「${res.composite_name}」：新增 ${res.created_count} 步，跳过重复 ${res.skipped_count} 步`,
+      );
+      setSelectedCompositeId(undefined);
+      await loadBindings();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "套用组合技能失败");
+    } finally {
+      setApplyingComposite(false);
+    }
+  };
+
   const selectedSkill = skills.find((s) => s.skill_id === selectedSkillId);
 
   const handleBind = async () => {
@@ -141,6 +173,37 @@ export default function AtomicActionSelectorCard({
       extra={<Tag color="blue">{bindings.length} 条已关联</Tag>}
     >
       <Space direction="vertical" style={{ width: "100%" }} size="middle">
+        {compositeSkills.length > 0 && (
+          <Space wrap>
+            <Typography.Text strong>组合技能模板:</Typography.Text>
+            <Select
+              size="small"
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              style={{ minWidth: 260 }}
+              placeholder="选择组合技能一键展开子步骤"
+              disabled={disabled}
+              value={selectedCompositeId}
+              onChange={setSelectedCompositeId}
+              options={compositeSkills.map((c) => ({
+                value: c.composite_skill_id,
+                label: `[${c.category}] ${c.name} (${c.step_count} 步)`,
+              }))}
+            />
+            <Button
+              size="small"
+              type="primary"
+              ghost
+              disabled={disabled || !selectedCompositeId}
+              loading={applyingComposite}
+              onClick={() => void handleApplyComposite()}
+            >
+              一键套用组合技能
+            </Button>
+          </Space>
+        )}
+
         <Space wrap>
           <Typography.Text strong>帧率区间 (fps):</Typography.Text>
           <Select

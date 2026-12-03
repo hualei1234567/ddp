@@ -187,4 +187,119 @@ export const atomicSkillsApi = {
       { method: "DELETE" },
     );
   },
+
+  listCompositeSkills(
+    projectId: string,
+    params?: { q?: string; category?: string; enabled?: boolean },
+  ): Promise<{ items: CompositeSkill[] }> {
+    const query = new URLSearchParams();
+    if (params?.q) query.set("q", params.q);
+    if (params?.category) query.set("category", params.category);
+    if (params?.enabled !== undefined) query.set("enabled", String(params.enabled));
+    const qs = query.toString();
+    return apiClient.get<{ items: CompositeSkill[] }>(
+      `/api/v1/projects/${projectId}/composite-skills${qs ? `?${qs}` : ""}`,
+    );
+  },
+
+  createCompositeSkill(
+    projectId: string,
+    payload: CompositeSkillCreatePayload,
+  ): Promise<CompositeSkill> {
+    return apiClient.request<CompositeSkill>(
+      `/api/v1/projects/${projectId}/composite-skills`,
+      { method: "POST", body: payload },
+    );
+  },
+
+  updateCompositeSkill(
+    projectId: string,
+    compositeSkillId: string,
+    payload: Partial<CompositeSkillCreatePayload>,
+  ): Promise<CompositeSkill> {
+    return apiClient.request<CompositeSkill>(
+      `/api/v1/projects/${projectId}/composite-skills/${compositeSkillId}`,
+      { method: "PATCH", body: payload },
+    );
+  },
+
+  deleteCompositeSkill(projectId: string, compositeSkillId: string): Promise<void> {
+    return apiClient.request<void>(
+      `/api/v1/projects/${projectId}/composite-skills/${compositeSkillId}`,
+      { method: "DELETE" },
+    );
+  },
+
+  applyCompositeSkill(
+    projectId: string,
+    compositeSkillId: string,
+    payload: {
+      target_type: "ASSIGNMENT" | "EPISODE" | "RECORD";
+      target_id: string;
+      include_optional?: boolean;
+    },
+  ): Promise<{
+    composite_skill_id: string;
+    composite_name: string;
+    created_count: number;
+    skipped_count: number;
+    overlap_warnings: string[];
+  }> {
+    return apiClient.request(
+      `/api/v1/projects/${projectId}/composite-skills/${compositeSkillId}/apply`,
+      { method: "POST", body: payload },
+    );
+  },
 };
+
+export type CompositeExecutionMode = "SEQ" | "PARALLEL" | "RECOVERY";
+
+export interface CompositeSkillStep {
+  step_id: string;
+  step_order: number;
+  atomic_skill_id: string;
+  action_id: string;
+  skill_name: string;
+  expert_key: string;
+  fps_min: number;
+  fps_max: number;
+  execution_mode: CompositeExecutionMode;
+  parallel_group: string | null;
+  optional: boolean;
+  transition_note: string;
+}
+
+export interface CompositeSkill {
+  composite_skill_id: string;
+  project_id: string;
+  composite_key: string;
+  name: string;
+  description: string;
+  category: string;
+  version: number;
+  enabled: boolean;
+  pre_condition: string;
+  post_condition: string;
+  extension_config: Record<string, unknown>;
+  step_count: number;
+  steps: CompositeSkillStep[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompositeSkillCreatePayload {
+  composite_key: string;
+  name: string;
+  description?: string;
+  category?: string;
+  pre_condition?: string;
+  post_condition?: string;
+  enabled?: boolean;
+  steps: Array<{
+    atomic_skill_id: string;
+    execution_mode: CompositeExecutionMode;
+    parallel_group?: string | null;
+    optional?: boolean;
+    transition_note?: string;
+  }>;
+}

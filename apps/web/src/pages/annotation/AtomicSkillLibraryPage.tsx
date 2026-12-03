@@ -14,12 +14,14 @@ import {
   Space,
   Switch,
   Table,
+  Tabs,
   Tag,
   Typography,
   message,
 } from "antd";
 import { useCallback, useEffect, useState } from "react";
 
+import CompositeSkillTab from "../../components/annotation/CompositeSkillTab";
 import PageContainer from "../../components/ui/PageContainer";
 import ProjectScopeRequired from "../../components/ui/ProjectScopeRequired";
 import { useProjectId } from "../../hooks/useProjectId";
@@ -187,10 +189,17 @@ function AtomicSkillLibraryContent({ projectId }: { projectId: string }) {
         </Space>
       }
     >
-      <Table<AtomicSkill>
-        rowKey="skill_id"
-        loading={loading}
-        dataSource={items}
+      <Tabs
+        defaultActiveKey="atomic"
+        items={[
+          {
+            key: "atomic",
+            label: `原子技能专家 (${items.length})`,
+            children: (
+              <Table<AtomicSkill>
+                rowKey="skill_id"
+                loading={loading}
+                dataSource={items}
         columns={[
           { title: "原子动作 ID", dataIndex: "action_id", key: "action_id" },
           { title: "名称", dataIndex: "name", key: "name" },
@@ -249,6 +258,15 @@ function AtomicSkillLibraryContent({ projectId }: { projectId: string }) {
                 )}
               </Space>
             ),
+          },
+        ]}
+      />
+            ),
+          },
+          {
+            key: "composite",
+            label: "组合技能编排 (Macro Skills)",
+            children: <CompositeSkillTab projectId={projectId} atomicSkills={items} />,
           },
         ]}
       />

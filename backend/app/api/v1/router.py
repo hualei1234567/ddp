@@ -24,6 +24,7 @@ from app.api.v1 import (
     capture_session_routes,
     collection,
     collection_asset_routes,
+    composite_skills,
     dataset_grant_routes,
     dataset_routes,
     dataset_version_compare_routes,
@@ -102,6 +103,7 @@ api_router.include_router(annotation_honeypot_routes.router)
 api_router.include_router(annotation_skill_routes.router)
 # 原子技能库与标注原子动作选择（独立可扩展专家库 + 帧率区间关联）。
 api_router.include_router(atomic_skills.router)
+api_router.include_router(composite_skills.router)
 # 统一资产目录（N5-001）：只读跨资源检索，不替代各资源列表。
 api_router.include_router(asset_catalog_routes.router)
 api_router.include_router(dataset_routes.router)

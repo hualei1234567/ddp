@@ -240,6 +240,8 @@ __all__ += [
 from app.infrastructure.db.models.atomic_skills import (  # noqa: E402, F401
     AnnotationAtomicActionModel,
     AtomicSkillExpertModel,
+    CompositeSkillModel,
+    CompositeSkillStepModel,
 )
 from app.infrastructure.db.models.video_frame import VideoFrameModel  # noqa: E402
 from app.infrastructure.db.models.webhook_outbox import WebhookOutboxModel  # noqa: E402
