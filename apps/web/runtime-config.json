@@ -1,4 +1,4 @@
 {
-  "apiBase": "https://thu-dozen-dennis-peers.trycloudflare.com",
+  "apiBase": "https://asked-inn-encoding-string.trycloudflare.com",
   "note": "后端公网地址。当前为 Quick Tunnel（重启会变）；ddp.online 的 NS 切到 Cloudflare 后改回 https://api.ddp.online。改这里并提交即可，无需重建前端。"
 }
