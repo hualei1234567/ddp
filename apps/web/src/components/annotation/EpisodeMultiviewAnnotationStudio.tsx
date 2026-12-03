@@ -31,12 +31,13 @@ import {
   type CompositeSkill,
 } from "../../services/atomicSkills";
 import { formatPlaybackClock } from "../../services/media";
-import MultiTrackTimelineEditor, {
+import {
   TRACK_LANE_DEFS,
   validateTrackOverlap,
   type TrackKey,
   type TrackSegmentItem,
-} from "./MultiTrackTimelineEditor";
+} from "../../services/multiTrackTimeline";
+import MultiTrackTimelineEditor from "./MultiTrackTimelineEditor";
 
 export interface StudioEpisodeItem {
   episode_id: string;
