@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DDP API
-  version: 1.47.0
+  version: 1.48.0
   description: |
     DDP（Embodied AI Data Platform）HTTP API 契约。
 
@@ -419,7 +419,7 @@ info:
     name: Proprietary
 x-ddp-contract:
   kind: implemented-snapshot
-  version: 1.47.0
+  version: 1.48.0
   stages:
     device:
       version: ddp.device/1.0.0
@@ -757,6 +757,8 @@ paths:
     $ref: "./fragments/paths.stage2.yaml#/episodes"
   /api/v1/projects/{project_id}/episodes/{episode_id}:
     $ref: "./fragments/paths.stage2.yaml#/episodeDetail"
+  /api/v1/projects/{project_id}/episodes/cross-modal-sync-error:
+    $ref: "./fragments/paths.stage2.yaml#/episodeCrossModalSyncError"
   /api/v1/projects/{project_id}/episodes/time-sync-analysis:
     $ref: "./fragments/paths.stage2.yaml#/episodeTimeSyncAnalysis"
   /api/v1/projects/{project_id}/episodes/{episode_id}/video-frames:
@@ -1505,6 +1507,8 @@ components:
     StreamSyncProfile: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncProfile"}
     StreamSyncWindow: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncWindow"}
     StreamSyncAnalysisRequest: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncAnalysisRequest"}
+    CrossModalErrorRequest: {$ref: "./fragments/schemas.stage2.yaml#/CrossModalErrorRequest"}
+    CrossModalErrorReport: {$ref: "./fragments/schemas.stage2.yaml#/CrossModalErrorReport"}
     StreamSyncAnalysis: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncAnalysis"}
     StreamSyncFrameRate: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncFrameRate"}
     StreamSyncCorrection: {$ref: "./fragments/schemas.stage2.yaml#/StreamSyncCorrection"}
