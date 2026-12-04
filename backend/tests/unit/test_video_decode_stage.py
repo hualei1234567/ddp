@@ -206,6 +206,21 @@ def test_frames_are_persisted_with_raw_time(session_and_project: tuple) -> None:
     assert first.parser_version.startswith("ddp.video_decode/")
 
 
+def test_replaying_frames_is_idempotent(session_and_project: tuple) -> None:
+    session, project = session_and_project
+    asset_id = uuid4()
+    decoder = FakeDecoder(_frames())
+    resolver = FakeResolver(((asset_id, "raw/videos/front.mp4", "front"),))
+    context = _context(_FakeRun((asset_id,)), project.id)
+
+    VideoDecodeHandler(session, decoder, resolver=resolver)(context)
+    VideoDecodeHandler(session, decoder, resolver=resolver)(context)
+
+    rows = session.scalars(select(VideoFrameModel)).all()
+    assert len(rows) == 2
+    assert sorted(row.frame_index for row in rows) == [0, 1]
+
+
 def test_decode_error_frames_are_kept(session_and_project: tuple) -> None:
     """解码失败的帧也留痕（DECODE_ERROR），不静默跳过。"""
     session, project = session_and_project

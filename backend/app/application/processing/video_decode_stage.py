@@ -34,6 +34,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.application.processing.stages import (
@@ -246,7 +247,19 @@ class VideoDecodeHandler:
     ) -> None:
         """把帧索引写入 ``video_frames``（同事务，随阶段产物一起提交）。"""
         now = context.now or datetime.now(UTC)
+        existing_indexes = set(
+            self._session.scalars(
+                select(VideoFrameModel.frame_index).where(
+                    VideoFrameModel.project_id == context.scope.project_id,
+                    VideoFrameModel.asset_id == asset_id,
+                    VideoFrameModel.stream_id == stream_id,
+                    VideoFrameModel.frame_index.in_(frame.index for frame in frames),
+                )
+            )
+        )
         for frame in frames:
+            if frame.index in existing_indexes:
+                continue
             self._session.add(
                 VideoFrameModel(
                     id=uuid4(),

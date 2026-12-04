@@ -249,6 +249,45 @@ def test_missing_input_object_fails_and_retry_uses_new_attempt(
         session.close()
 
 
+def test_stage_failure_log_summary_respects_storage_limit(
+    factory: sessionmaker[Session],
+) -> None:
+    ids = seed_identity(factory)
+    scope = ProjectScope(project_id=ids.project_a, actor_id=ids.editor_a)
+    session, use_cases, _worker = _session_services(factory)
+    try:
+        run = use_cases.create(
+            scope,
+            NewProcessingRun(
+                pipeline_version="pipeline-v1", input_refs=(f"raw/{ids.project_a}/a",)
+            ),
+        )
+
+        class ExplodingStage:
+            def __call__(self, _context: StageContext) -> StageOutcome:
+                raise RuntimeError("x" * 2_000)
+
+        handlers = default_handlers(
+            FakeInspector({f"raw/{ids.project_a}/a": 1}),
+            metadata_extraction=SkippedStage("编排测试不装配元数据解析"),
+            format_parsing=SkippedStage("编排测试不装配格式解析"),
+            time_alignment=SkippedStage("编排测试不装配时间对齐"),
+            calibration_validation=SkippedStage("编排测试不装配标定校验"),
+            episode_segmentation=SkippedStage("编排测试不装配分段追溯"),
+            quality_check=SkippedStage("编排测试不装配质量引擎"),
+        )
+        handlers[ProcessingStage.FILE_VALIDATION] = ExplodingStage()
+
+        outcome = _pipeline(session, handlers=handlers).execute(scope, run.run_id)
+
+        assert outcome.status == PipelineOutcomeStatus.FAILED.value
+        step = use_cases.list_steps(scope, run.run_id)[0]
+        assert len(step.log_summary or "") <= 1_000
+        assert len(step.error_summary or "") <= 2_000
+    finally:
+        session.close()
+
+
 def test_storage_unavailable_is_distinct_from_missing_object(
     factory: sessionmaker[Session],
 ) -> None:

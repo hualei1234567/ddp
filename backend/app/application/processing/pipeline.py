@@ -390,11 +390,15 @@ class ProcessingPipeline:
             summary,
             limit=STEP_ERROR_SUMMARY_MAX_LENGTH,
         )
+        safe_log_summary = sanitize_log_message(
+            f"阶段失败：{safe_summary}",
+            limit=STEP_LOG_MAX_LENGTH,
+        )
         try:
             failed_step = step.finish(
                 status=ProcessingStepStatus.FAILED.value,
                 now=now,
-                log_summary=f"阶段失败：{safe_summary}",
+                log_summary=safe_log_summary,
                 error_code=error_code,
                 error_summary=safe_summary,
                 actor_id=scope.actor_id,
