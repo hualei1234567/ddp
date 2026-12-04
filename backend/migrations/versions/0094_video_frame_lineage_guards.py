@@ -40,12 +40,12 @@ def _assert_existing_rows_are_compatible(connection: sa.Connection) -> None:
         )
 
     invalid_pts = connection.execute(
-        sa.text("SELECT COUNT(*) FROM video_frames WHERE pts_seconds IS NOT NULL AND pts_seconds < 0")
+        sa.text(
+            "SELECT COUNT(*) FROM video_frames WHERE pts_seconds IS NOT NULL AND pts_seconds < 0"
+        )
     ).scalar_one()
     if invalid_pts:
-        raise RuntimeError(
-            "video_frames 存在负 PTS 历史行，拒绝加约束；请先人工核验解码事实"
-        )
+        raise RuntimeError("video_frames 存在负 PTS 历史行，拒绝加约束；请先人工核验解码事实")
 
 
 def upgrade() -> None:
@@ -80,9 +80,7 @@ def downgrade() -> None:
         )
     ).first()
     if duplicate is not None:
-        raise RuntimeError(
-            "video_frames 存在仅靠 project_id 区分的重复帧，无法安全回滚旧唯一键"
-        )
+        raise RuntimeError("video_frames 存在仅靠 project_id 区分的重复帧，无法安全回滚旧唯一键")
 
     with op.batch_alter_table(_TABLE, recreate="always") as batch:
         batch.drop_constraint(_NEW_UNIQUE, type_="unique")
