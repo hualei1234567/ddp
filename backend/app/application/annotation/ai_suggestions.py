@@ -160,6 +160,7 @@ class AnnotationAiSuggestionUseCases:
         request_id: str | None = None,
         price_map: dict[str, object] | None = None,
         _trusted_model_callback: bool = False,
+        _commit: bool = True,
     ) -> list[AiSuggestion]:
         key = validate_key(idempotency_key)
         body = asdict(command)
@@ -225,7 +226,8 @@ class AnnotationAiSuggestionUseCases:
             response_ref=f"{REPLAY_PREFIX}{submission.submission_id}",
             now=now,
         )
-        self._uow.commit()
+        if _commit:
+            self._uow.commit()
         return list(suggestions)
 
     def record_from_model_callback(
@@ -256,6 +258,7 @@ class AnnotationAiSuggestionUseCases:
             path=path,
             request_id=f"model-callback:{event_id}",
             _trusted_model_callback=True,
+            _commit=False,
         )
 
     # ------------------------------------------------------------------ 确认

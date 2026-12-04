@@ -38,12 +38,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.application.processing.stages import (
-    StageArtifact,
     StageContext,
     StageFailure,
     StageOutcome,
 )
-from app.domain.processing.artifacts import ProcessingArtifactKind
 from app.domain.processing.frame_boundaries import (
     FrameBoundaryError,
     validate_frame_boundaries,
@@ -53,14 +51,8 @@ from app.infrastructure.db.models.video_frame import VideoFrameModel
 
 logger = logging.getLogger("ddp.processing.video_decode")
 
-#: 帧索引产物的 object key 前缀（对象存储命名空间）。
-FRAME_INDEX_PREFIX = "processing/video-frames"
-
 #: 解析器版本：随解码逻辑变化递增，写入每一行，便于事后判定"这批帧是哪版解析的"。
 PARSER_VERSION = "ddp.video_decode/1.0.0"
-
-#: 帧索引产物的 schema 版本（内容结构版本，不是数据库迁移版本）。
-FRAME_INDEX_SCHEMA_VERSION = "ddp.video.frame-index/1.0.0"
 _FRAME_HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -193,26 +185,14 @@ class VideoDecodeHandler:
                 (asset_id, storage_reference, stream_id, frames, boundary.actual_frame_count)
             )
 
-        artifacts: list[StageArtifact] = []
         total_frames = 0
-        for asset_id, storage_reference, stream_id, frames, frame_count in decoded:
+        for asset_id, _storage_reference, stream_id, frames, frame_count in decoded:
             self._persist(context, asset_id, stream_id, frames)
             total_frames += frame_count
-            artifacts.append(
-                StageArtifact(
-                    kind=ProcessingArtifactKind.METADATA,
-                    object_key=f"{FRAME_INDEX_PREFIX}/{asset_id}/{stream_id}.json",
-                    schema_version=FRAME_INDEX_SCHEMA_VERSION,
-                    content_type="application/json",
-                    size_bytes=0,
-                    source_ref=storage_reference,
-                )
-            )
 
         return StageOutcome(
             status=ProcessingStepStatus.SUCCEEDED.value,
             log_summary=f"已解码 {len(inputs)} 个视频流、{total_frames} 帧索引",
-            output_refs=tuple(a.object_key for a in artifacts),
         )
 
     def _video_inputs(self, run: object) -> tuple[tuple[UUID, str, str], ...]:
@@ -293,8 +273,6 @@ class VideoDecodeHandler:
 __all__ = [
     "DecodedFrame",
     "VideoInputResolver",
-    "FRAME_INDEX_PREFIX",
-    "FRAME_INDEX_SCHEMA_VERSION",
     "PARSER_VERSION",
     "VideoDecodeHandler",
     "VideoDecoder",
