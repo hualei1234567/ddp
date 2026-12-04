@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -57,13 +58,19 @@ CAMERA_SPECS = [
 ]
 
 
-def ensure_local_mp4(spec: dict[str, str]) -> Path:
+def _commit_sha(value: str) -> str:
+    if len(value) != 40 or any(char not in string.hexdigits for char in value):
+        raise argparse.ArgumentTypeError("HF revision 必须是 40 位 commit SHA")
+    return value
+
+
+def ensure_local_mp4(spec: dict[str, str], revision: str) -> Path:
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     out = TMP_DIR / f"{spec['camera_id']}.mp4"
     if out.exists() and out.stat().st_size > 100_000:
         return out
     url = (
-        f"https://huggingface.co/datasets/{SOURCE_DATASET}/resolve/main/"
+        f"https://huggingface.co/datasets/{SOURCE_DATASET}/resolve/{revision}/"
         f"videos/{spec['hf_key']}/chunk-000/file-000.mp4"
     )
     ffmpeg = shutil.which("ffmpeg")
@@ -154,6 +161,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--project-id", required=True, help="目标 DDP 项目 UUID")
     parser.add_argument("--uploaded-by", required=True, help="执行导入的用户 UUID")
     parser.add_argument("--episode-id", required=True, help="明确的目标 Episode UUID")
+    parser.add_argument(
+        "--hf-revision",
+        required=True,
+        type=_commit_sha,
+        help="Hugging Face 数据集的 40 位 commit SHA",
+    )
     return parser.parse_args()
 
 
@@ -177,7 +190,7 @@ def main() -> None:
 
     ingested: list[dict[str, object]] = []
     for spec in CAMERA_SPECS:
-        mp4 = ensure_local_mp4(spec)
+        mp4 = ensure_local_mp4(spec, args.hf_revision)
         variant = TMP_DIR / f"{args.episode_id}-{spec['camera_id']}.mp4"
         if not variant.exists() or variant.stat().st_size <= 100_000:
             ffmpeg = shutil.which("ffmpeg")
@@ -221,6 +234,7 @@ def main() -> None:
         )
         raw_metadata = {
             "source_dataset": SOURCE_DATASET,
+            "source_revision": args.hf_revision,
             "source_url": f"https://huggingface.co/datasets/{SOURCE_DATASET}",
             "robot_type": "aloha_dual_arm_real",
             "camera_id": spec["camera_id"],
