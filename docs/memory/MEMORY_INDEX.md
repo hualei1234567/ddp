@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 61 张卡片**：DRAFT 0 / ACTIVE 61 / SUPERSEDED 0 / DEPRECATED 0
+**总计 63 张卡片**：DRAFT 0 / ACTIVE 63 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 61 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 63 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（48）
+## INC · 事故与缺陷复盘（50）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -84,6 +84,8 @@
 | [MEM-INC-046](incidents/MEM-INC-046-timeline-frame-boundary-overlap.md) | 时间轴秒级取整与帧显示语义造成 60/60 假重叠 | ACTIVE | 1 | `annotation`, `frame-boundary`, `frontend`, `multiview`, `overlap`, `timeline` |
 | [MEM-INC-047](incidents/MEM-INC-047-video-frame-replay-idempotency.md) | VIDEO_DECODE 重试必须复用已落库帧索引 | ACTIVE | 1 | `idempotency`, `processing-pipeline`, `retry`, `unique-constraint`, `video-decode`, `video-frames` |
 | [MEM-INC-048](incidents/MEM-INC-048-processing-step-log-length-overflow.md) | 阶段失败日志前缀可能突破步骤列长度 | ACTIVE | 1 | `error-handling`, `failure-closure`, `log-length`, `processing-pipeline`, `worker` |
+| [MEM-INC-049](incidents/MEM-INC-049-model-callback-atomicity.md) | 模型回调建议登记必须与任务完成共用事务 | ACTIVE | 1 | `ai-suggestion`, `callback`, `idempotency`, `modelops`, `outbox`, `transaction` |
+| [MEM-INC-050](incidents/MEM-INC-050-video-frame-output-reference.md) | 处理阶段不得声明未写入对象存储的帧索引产物 | ACTIVE | 1 | `artifact`, `lineage`, `output-ref`, `processing-pipeline`, `video-decode`, `video-frames` |
 
 ## CHG · 变更记录（4）
 
@@ -137,12 +139,14 @@
 - `adapter`：MEM-DEC-001
 - `adr`：MEM-DEC-001
 - `aggregate-stats`：MEM-CHG-004
+- `ai-suggestion`：MEM-INC-049
 - `alembic`：MEM-INC-013, MEM-INC-018, MEM-INC-019, MEM-INC-020, MEM-INC-037
 - `alert-receiver`：MEM-INC-032
 - `annotation`：MEM-INC-046
 - `api-contract`：MEM-INC-015, MEM-INC-016, MEM-INC-017
 - `app-package`：MEM-INC-032
 - `archive`：MEM-OPS-002
+- `artifact`：MEM-INC-050
 - `assertion`：MEM-INC-005
 - `audit-gap`：MEM-INC-027
 - `audit_logs`：MEM-OPS-002
@@ -159,6 +163,7 @@
 - `branch-audit`：MEM-INC-036
 - `budget`：MEM-INC-007
 - `bypass`：MEM-INC-011
+- `callback`：MEM-INC-049
 - `canonical`：MEM-INC-014
 - `capability`：MEM-DEC-001
 - `capability-wiring`：MEM-INC-027
@@ -235,7 +240,7 @@
 - `hdf5`：MEM-INC-004, MEM-INC-010, MEM-SOP-001
 - `healthcheck`：MEM-INC-045
 - `http-header-case`：MEM-INC-029
-- `idempotency`：MEM-INC-023, MEM-INC-027, MEM-INC-047
+- `idempotency`：MEM-INC-023, MEM-INC-027, MEM-INC-047, MEM-INC-049
 - `if-match`：MEM-INC-031
 - `integration-test`：MEM-INC-033
 - `integrity-error`：MEM-INC-001
@@ -251,7 +256,7 @@
 - `lerobot`：MEM-CHG-002, MEM-CHG-003, MEM-CHG-004, MEM-REQ-001
 - `level`：MEM-DEC-001
 - `limit`：MEM-INC-007
-- `lineage`：MEM-INC-006, MEM-INC-007
+- `lineage`：MEM-INC-006, MEM-INC-007, MEM-INC-050
 - `local-dev-exception`：MEM-INC-028
 - `local-green-vs-ci-green`：MEM-INC-030
 - `local-service`：MEM-INC-045
@@ -269,6 +274,7 @@
 - `minimal-deps`：MEM-INC-030
 - `minio`：MEM-INC-009, MEM-OPS-001
 - `model-naming`：MEM-INC-019
+- `modelops`：MEM-INC-049
 - `multiple-heads`：MEM-INC-018
 - `multiview`：MEM-INC-046
 - `n-plus-1`：MEM-INC-024
@@ -282,7 +288,8 @@
 - `openapi`：MEM-INC-015, MEM-INC-017, MEM-INC-035
 - `optimistic-lock`：MEM-INC-011, MEM-INC-031
 - `outbound`：MEM-INC-028
-- `outbox`：MEM-CHG-001, MEM-INC-001, MEM-INC-003, MEM-INC-027, MEM-OPS-002
+- `outbox`：MEM-CHG-001, MEM-INC-001, MEM-INC-003, MEM-INC-027, MEM-INC-049, MEM-OPS-002
+- `output-ref`：MEM-INC-050
 - `overlap`：MEM-INC-046
 - `pagination`：MEM-INC-007
 - `pairwise`：MEM-DEC-002
@@ -303,7 +310,7 @@
 - `preference`：MEM-DEC-002
 - `preflight`：MEM-INC-034
 - `presigned-url`：MEM-INC-031
-- `processing-pipeline`：MEM-INC-033, MEM-INC-047, MEM-INC-048
+- `processing-pipeline`：MEM-INC-033, MEM-INC-047, MEM-INC-048, MEM-INC-050
 - `processing-run`：MEM-INC-011, MEM-INC-012
 - `projection`：MEM-INC-006, MEM-INC-007
 - `pytest`：MEM-INC-019, MEM-INC-032, MEM-INC-044
@@ -376,6 +383,7 @@
 - `timezone`：MEM-INC-022, MEM-INC-041
 - `training-gate`：MEM-CHG-002, MEM-CHG-003, MEM-CHG-004
 - `training-ready`：MEM-REQ-001
+- `transaction`：MEM-INC-049
 - `trigger-rename`：MEM-INC-020
 - `type-coercion`：MEM-INC-021
 - `type-mismatch`：MEM-INC-040
@@ -390,8 +398,8 @@
 - `version-bump`：MEM-INC-015, MEM-INC-035, MEM-SOP-002
 - `version-conflict`：MEM-INC-011, MEM-INC-031
 - `video-chain`：MEM-INC-033
-- `video-decode`：MEM-INC-047
-- `video-frames`：MEM-INC-047
+- `video-decode`：MEM-INC-047, MEM-INC-050
+- `video-frames`：MEM-INC-047, MEM-INC-050
 - `warning`：MEM-INC-044
 - `webhook`：MEM-INC-023, MEM-INC-027, MEM-INC-029
 - `worker`：MEM-INC-001, MEM-INC-048
