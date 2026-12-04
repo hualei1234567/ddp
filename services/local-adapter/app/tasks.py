@@ -412,6 +412,9 @@ def execute_inference(
             task_id=task_id,
             metrics=outcome.metrics,
             result_ref={
+                # 当前 local-adapter 是帧级分类参考实现，明确标记其产物类型；
+                # 没有事件图/VLM 产物时，backend 不得把 predictions.jsonl 当建议。
+                "artifact_type": "classification_predictions_v1",
                 "object_key": outcome.predictions_key,
                 "sha256": f"sha256:{outcome.predictions_sha256}",
                 "size_bytes": outcome.predictions_size_bytes,

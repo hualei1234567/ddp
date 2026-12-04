@@ -1,0 +1,65 @@
+{
+  "schema": "ddp.testing.real-lerobot-v3-reader/1.0.0",
+  "observed_at": "2026-12-04",
+  "source": {
+    "repo_id": "lerobot/droid_100",
+    "repo_type": "dataset",
+    "revision": "87301a2d2e99340e2010c9ef0f1d8e780b08aaf9",
+    "license_declaration": "MIT",
+    "gated": false
+  },
+  "reader": {
+    "package": "lerobot",
+    "version": "0.4.0",
+    "source_tag": "v0.4.0",
+    "source_commit": "f25ac02e6c8fa9c467ab8462289e5f4aed3a2e85",
+    "python": "3.12.16",
+    "video_backend": "pyav",
+    "root": "/tmp/droid100-v3"
+  },
+  "files": [
+    {"path": "meta/info.json", "size_bytes": 3183, "sha256": "6718973f1f5a5ca76cfdfdddafc177da83636d1a38e50aedca37c090991d5d78"},
+    {"path": "meta/stats.json", "size_bytes": 8229, "sha256": "7664cee47785f38c67af4712de9bb86abbb169c1352e86c67dd7459a40b4ec77"},
+    {"path": "meta/tasks.parquet", "size_bytes": 3939, "sha256": "c4c787266cddb69cf90814ff6cfb9da7478176f6a219090a1502d6ffa908a9bf"},
+    {"path": "meta/episodes/chunk-000/file-000.parquet", "size_bytes": 137686, "sha256": "a22cd872be7140555b7f8dfa6c34ff64642b0308d933c9aa658a89b69746fbbb"},
+    {"path": "data/chunk-000/file-000.parquet", "size_bytes": 2696695, "sha256": "8ce5831e998d9e9b1d743fe42f91dbb654e4172069354de50aa0de874b3bebc8"},
+    {"path": "videos/observation.images.exterior_image_1_left/chunk-000/file-000.mp4", "size_bytes": 174908873, "sha256": "6ef76cd3ee4b7da229339ff9d4cec03c05b750ce5857f8c0cfc38747815be3d3", "ffprobe_frames": 32212, "ffprobe_fps": "15/1", "ffprobe_duration_seconds": 2147.466667},
+    {"path": "videos/observation.images.exterior_image_2_left/chunk-000/file-000.mp4", "size_bytes": 175958000, "sha256": "92d4ed033f667ba871ef742338be1a2ebcd3405aa4121b7441afcf2d657f62da", "ffprobe_frames": 32212, "ffprobe_fps": "15/1", "ffprobe_duration_seconds": 2147.466667},
+    {"path": "videos/observation.images.wrist_image_left/chunk-000/file-000.mp4", "size_bytes": 110307437, "sha256": "ca8e4e013dbfd46b5a6c89df299aa806385e1ccd7733d88057a331085ab663bf", "ffprobe_frames": 32212, "ffprobe_fps": "15/1", "ffprobe_duration_seconds": 2147.466667}
+  ],
+  "dataset_info": {"codebase_version": "v3.0", "total_episodes": 100, "total_frames": 32212, "total_tasks": 47, "fps": 15, "video_features": 3},
+  "episode_0": {
+    "metadata_rows": 1,
+    "length": 166,
+    "dataset_from_index": 0,
+    "dataset_to_index": 166,
+    "data_rows": 166,
+    "index_range": [0, 165],
+    "frame_index_range": [0, 165],
+    "timestamp_range_seconds": [0.0, 11.0],
+    "video_declared_range_seconds": [0.0, 11.066667],
+    "official_reader_frames_per_stream": {
+      "observation.images.exterior_image_1_left": 166,
+      "observation.images.exterior_image_2_left": 166,
+      "observation.images.wrist_image_left": 166
+    },
+    "decoded_tensor_shape": [3, 180, 320],
+    "decoded_tensor_dtype": "torch.float32",
+    "decoded_pixel_range": [0.0, 1.0],
+    "parquet_mismatch_count": 0,
+    "decoded_frame_sha256": {
+      "observation.images.exterior_image_1_left": "f1018301de35d719dba3f4de792d62836d9ccd6d02872abce53050f6390a06be",
+      "observation.images.exterior_image_2_left": "2afd26c45f263ffaefbeda84296ef10417f2ef00191dca111764b119f7eb4ad3",
+      "observation.images.wrist_image_left": "261e3340e1be0ab44b3bb785052c2a2cef66bb30794841201499c6b94978f99c"
+    }
+  },
+  "results": {
+    "real_info_read": "VERIFIED",
+    "real_meta_read": "VERIFIED",
+    "real_data_read": "VERIFIED",
+    "real_video_read": "VERIFIED",
+    "official_reader_episode0": "VERIFIED",
+    "parquet_video_reconciliation_episode0": "VERIFIED",
+    "deployed_api_runtime_acceptance": "BLOCKED_UNVERIFIED"
+  }
+}

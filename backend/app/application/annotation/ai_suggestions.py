@@ -159,6 +159,7 @@ class AnnotationAiSuggestionUseCases:
         path: str,
         request_id: str | None = None,
         price_map: dict[str, object] | None = None,
+        _trusted_model_callback: bool = False,
     ) -> list[AiSuggestion]:
         key = validate_key(idempotency_key)
         body = asdict(command)
@@ -182,7 +183,8 @@ class AnnotationAiSuggestionUseCases:
             )
 
         submission = self._get_submission(scope, submission_id)
-        self._assert_can_annotate(scope, submission)
+        if not _trusted_model_callback:
+            self._assert_can_annotate(scope, submission)
         records = {
             record.annotation_id: record
             for record in self._records.list_for_submission(scope, submission.submission_id)
@@ -225,6 +227,36 @@ class AnnotationAiSuggestionUseCases:
         )
         self._uow.commit()
         return list(suggestions)
+
+    def record_from_model_callback(
+        self,
+        scope: ProjectScope,
+        submission_id: UUID,
+        command: NewAiSuggestions,
+        *,
+        event_id: str,
+        idempotency_key: str,
+        path: str,
+    ) -> list[AiSuggestion]:
+        """登记已验签模型回调的建议，不冒用人工标注员身份。
+
+        回调入口先由 Adapter HMAC 验签，且只能使用服务端构造的
+        ``actor_id == project_id`` 系统作用域；HTTP 用户不能调用这条路径绕过
+        原有的标注权限校验。具体实体、归属、审计、Outbox 与幂等仍全部复用
+        :meth:`record_suggestions`。
+        """
+        if scope.actor_id != scope.project_id:
+            raise ForbiddenOperationError("模型回调必须使用服务端系统作用域")
+        return self.record_suggestions(
+            scope,
+            submission_id,
+            command,
+            idempotency_key=idempotency_key,
+            method="MODEL_CALLBACK",
+            path=path,
+            request_id=f"model-callback:{event_id}",
+            _trusted_model_callback=True,
+        )
 
     # ------------------------------------------------------------------ 确认
     def confirm(

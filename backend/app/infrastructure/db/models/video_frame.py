@@ -22,6 +22,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    UniqueConstraint,
     Uuid,
     text,
 )
@@ -73,6 +74,22 @@ class VideoFrameModel(Base):
             name="ck_video_frames_decode_status",
         ),
         CheckConstraint("frame_index >= 0", name="ck_video_frames_frame_index_non_negative"),
+        CheckConstraint(
+            "(frame_object_ref IS NULL AND frame_hash IS NULL) "
+            "OR (frame_object_ref IS NOT NULL AND frame_hash IS NOT NULL)",
+            name="ck_video_frames_lineage_pair",
+        ),
+        CheckConstraint(
+            "pts_seconds IS NULL OR pts_seconds >= 0",
+            name="ck_video_frames_pts_non_negative",
+        ),
+        UniqueConstraint(
+            "project_id",
+            "asset_id",
+            "stream_id",
+            "frame_index",
+            name="uq_video_frames_project_asset_stream_frame",
+        ),
         Index("ix_video_frames_asset_stream_frame", "asset_id", "stream_id", "frame_index"),
         Index("ix_video_frames_project_created_at", "project_id", "created_at"),
     )

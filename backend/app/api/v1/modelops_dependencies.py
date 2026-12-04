@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.api.deps import DbSession
+from app.api.v1.annotation_dependencies import get_annotation_use_cases
 from app.api.v1.dataset_dependencies import (
     ExpectedVersion,
     IdempotencyKey,
@@ -26,14 +27,17 @@ from app.application.modelops.inference import (
     InferenceServiceUseCases,
     InferenceTaskUseCases,
 )
+from app.application.modelops.inference_suggestion_bridge import InferenceSuggestionBridge
 from app.application.modelops.model_registry import (
     ModelUseCases,
     ModelVersionUseCases,
 )
 from app.application.modelops.requirements import RequirementUseCases
 from app.core.config import Settings
+from app.infrastructure.inference_result_reader import S3InferenceResultReader
 from app.infrastructure.model_platform import S3ArtifactInspector
 from app.infrastructure.model_platform_http import HttpModelPlatformGateway
+from app.infrastructure.repositories.annotation_results import SqlAnnotationRecordRepository
 from app.infrastructure.repositories.episode_coverage import SqlEpisodeCoverageDirectory
 from app.infrastructure.repositories.gap_evidence import SqlGapEvidenceDirectory
 from app.infrastructure.repositories.modelops import (
@@ -95,7 +99,8 @@ def build_modelops_services(
     datasets = SqlDatasetGate(session)
     training_sources = SqlTrainingSourceGate(session)
     gateway = gateway or HttpModelPlatformGateway(settings)
-    artifacts = artifacts or S3ArtifactInspector(S3MultipartStorage(settings))
+    result_storage = S3MultipartStorage(settings)
+    artifacts = artifacts or S3ArtifactInspector(result_storage)
     models = ModelUseCases(
         models=models_repo,
         versions=versions_repo,
@@ -177,12 +182,19 @@ def build_modelops_services(
         feedback=feedback,
         requirements=requirements,
     )
+    annotation = get_annotation_use_cases(session, settings)
+    inference_suggestion_bridge = InferenceSuggestionBridge(
+        suggestions=annotation.ai_suggestions,
+        records=SqlAnnotationRecordRepository(session),
+        reader=S3InferenceResultReader(result_storage),
+    )
     callbacks = ModelCallbackUseCases(
         callbacks=SqlModelCallbackRepository(session),
         evaluations=evaluations,
         tasks=tasks,
         uow=session,
         nonce_ttl_seconds=settings.model_callback_nonce_ttl_seconds,
+        inference_suggestion_bridge=inference_suggestion_bridge,
     )
     return ModelOpsServices(
         models=models,

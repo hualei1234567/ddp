@@ -19,6 +19,7 @@ from app.application.datasources.episode_materialization import (
     ImportEpisodeMaterializer,
 )
 from app.application.episodes.readiness import ReadinessStatus
+from app.application.processing.use_cases import ProcessingRunUseCases
 from app.domain.datasources.media import MediaAsset
 from app.domain.datasources.models import DataSource, DataSourceImport
 from app.domain.identity.models import ProjectScope
@@ -28,12 +29,20 @@ from app.infrastructure.db.base import Base
 from app.infrastructure.db.models.identity import Project, ProjectMember, User
 from app.infrastructure.db.models.ingestion import RawAssetModel
 from app.infrastructure.db.session import create_db_engine, create_session_factory
+from app.infrastructure.repositories.collection_audit import (
+    SqlAuditRepository,
+    SqlOutboxRepository,
+)
 from app.infrastructure.repositories.datasources import (
     SqlDataSourceImportRepository,
     SqlDataSourceRepository,
     SqlMediaAssetRepository,
 )
 from app.infrastructure.repositories.episodes import SqlEpisodeRepository
+from app.infrastructure.repositories.processing import (
+    SqlProcessingRunRepository,
+    SqlProcessingRunStepRepository,
+)
 from app.infrastructure.repositories.raw_assets import SqlRawAssetRepository
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -178,12 +187,22 @@ def env(tmp_path: Path) -> tuple[sessionmaker[Session], ProjectScope, UUID, list
 
 def _materializer(session: Session) -> ImportEpisodeMaterializer:
     episode_service, _, _ = build_services(session)
+    processing_runs = SqlProcessingRunRepository(session)
+    processing = ProcessingRunUseCases(
+        processing_runs,
+        SqlProcessingRunStepRepository(session),
+        session,
+        audit=SqlAuditRepository(session),
+        outbox=SqlOutboxRepository(session),
+        raw_assets=SqlRawAssetRepository(session),
+    )
     return ImportEpisodeMaterializer(
         imports=SqlDataSourceImportRepository(session),
         assets=SqlMediaAssetRepository(session),
         episodes=episode_service,
         episode_repository=SqlEpisodeRepository(session),
         readiness=build_readiness_service(session),
+        processing=processing,
     )
 
 
@@ -219,10 +238,12 @@ def test_materialize_is_idempotent(env) -> None:
     with factory() as session:
         first = _materializer(session).materialize(scope, import_id)
     assert first.episode_count == 2
+    assert sum(len(item.processing_run_ids) for item in first.created) == 3
 
     with factory() as session:
         second = _materializer(session).materialize(scope, import_id)
     assert second.episode_count == 0
+    assert sum(len(item.processing_run_ids) for item in second.refreshed) == 0
     assert set(second.skipped_episode_keys) == {"demo_001", "demo_002"}
 
 

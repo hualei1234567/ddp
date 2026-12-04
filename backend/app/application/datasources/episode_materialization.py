@@ -58,6 +58,8 @@ from app.application.episodes.readiness import (
     ReadinessOutcome,
     ReadinessStatus,
 )
+from app.application.processing.commands import NewProcessingRun
+from app.application.processing.use_cases import ProcessingRunUseCases
 from app.domain.datasources.enums import ImportStatus
 from app.domain.datasources.errors import DomainValidationError, ResourceNotFoundError
 from app.domain.datasources.media import MediaAsset
@@ -80,6 +82,7 @@ IMPORT_TIME_BASE: Mapping[str, object] = {
 IMPORT_CANONICAL_SCHEMA_VERSION = CANONICAL_SCHEMA_VERSION
 IMPORT_PIPELINE_ID = "data_source_import"
 IMPORT_PIPELINE_VERSION = "1.0.0"
+PROCESSING_PIPELINE_VERSION = "ddp.pipeline/1.0.0"
 # 复用 N3 的 episode-boundary 规则，不另立一套编号。
 #
 # 导入链路的边界并不是"我们切出来的"，而是解析器从 preview/metadata.jsonl
@@ -99,6 +102,7 @@ class MaterializedEpisode:
     episode_id: UUID
     episode_key: str
     raw_asset_ids: tuple[UUID, ...]
+    processing_run_ids: tuple[UUID, ...] = ()
     # 创建后立刻尝试的自动就绪结果；``None`` 只在调用方显式不装配就绪服务时出现
     # （生产路径不允许——构造函数要求该服务）。
     readiness: ReadinessOutcome | None = None
@@ -149,11 +153,13 @@ class ImportEpisodeMaterializer:
         episodes: EpisodeService,
         episode_repository: EpisodeRepository,
         readiness: EpisodeReadinessService,
+        processing: ProcessingRunUseCases,
     ) -> None:
         self._imports = imports
         self._assets = assets
         self._episodes = episodes
         self._episode_repo = episode_repository
+        self._processing = processing
         # 必填而不是可选：漏接会让"自动就绪"静默失效，退回人工补 Manifest——
         # 那正是本次要修的断点，不能用一个默认值把它藏回去。
         self._readiness = readiness
@@ -207,6 +213,7 @@ class ImportEpisodeMaterializer:
                         episode_id=existing.episode_id,
                         episode_key=episode_key,
                         raw_asset_ids=command.raw_asset_ids,
+                        processing_run_ids=self._enqueue_processing(scope, members),
                         readiness=self._auto_ready(scope, existing.episode_id),
                     )
                 )
@@ -222,6 +229,7 @@ class ImportEpisodeMaterializer:
                     episode_id=episode.episode_id,
                     episode_key=episode_key,
                     raw_asset_ids=command.raw_asset_ids,
+                    processing_run_ids=self._enqueue_processing(scope, members),
                     readiness=self._auto_ready(scope, episode.episode_id),
                 )
             )
@@ -231,6 +239,35 @@ class ImportEpisodeMaterializer:
             skipped_episode_keys=tuple(skipped),
             refreshed=tuple(refreshed),
         )
+
+    def _enqueue_processing(
+        self,
+        scope: ProjectScope,
+        members: list[MediaAsset],
+    ) -> tuple[UUID, ...]:
+        """为导入视频排入异步解码；重复物化复用未终态运行。"""
+        runs = self._processing.list(scope, limit=1000)
+        active_refs = {
+            input_ref
+            for run in runs
+            if run.pipeline_version == PROCESSING_PIPELINE_VERSION
+            and run.status not in {"FAILED", "CANCELLED"}
+            for input_ref in run.input_refs
+        }
+        created: list[UUID] = []
+        for member in members:
+            if member.raw_asset_id is None or member.object_key in active_refs:
+                continue
+            run = self._processing.create(
+                scope,
+                NewProcessingRun(
+                    pipeline_version=PROCESSING_PIPELINE_VERSION,
+                    raw_asset_id=member.raw_asset_id,
+                ),
+            )
+            created.append(run.run_id)
+            active_refs.add(member.object_key)
+        return tuple(created)
 
     def _auto_ready(
         self,

@@ -10,11 +10,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from app.application.processing.stages import StageFailure
 from app.application.processing.video_decode_stage import (
     DecodedFrame,
     VideoDecodeHandler,
@@ -250,4 +252,89 @@ def test_too_many_frames_fails_explicitly(session_and_project: tuple) -> None:
     with pytest.raises(ValueError, match="超过上限"):
         handler(_context(_FakeRun((asset_id,)), project.id))
 
+    assert session.scalars(select(VideoFrameModel)).all() == []
+
+
+def test_manifest_count_mismatch_fails_before_any_stream_is_persisted(
+    session_and_project: tuple,
+) -> None:
+    """源 manifest 对账失败时 fail-closed，不留下前一路的部分帧。"""
+    session, project = session_and_project
+    first_asset = uuid4()
+    second_asset = uuid4()
+    handler = VideoDecodeHandler(
+        session,
+        FakeDecoder(_frames()),
+        resolver=FakeResolver(
+            (
+                (first_asset, "raw/videos/front.mp4", "front"),
+                (second_asset, "raw/videos/wrist.mp4", "wrist"),
+            )
+        ),
+        expected_frame_counts={(first_asset, "front"): 2, (second_asset, "wrist"): 3},
+    )
+
+    with pytest.raises(StageFailure, match="帧边界校验失败"):
+        handler(_context(_FakeRun((first_asset, second_asset)), project.id))
+
+    assert session.scalars(select(VideoFrameModel)).all() == []
+
+
+def test_frame_lineage_is_persisted_only_from_decoder_facts(
+    session_and_project: tuple,
+) -> None:
+    """对象引用与 Hash 原样落库，不从 frame index/PTS 推导伪造值。"""
+    session, project = session_and_project
+    asset_id = uuid4()
+    frames = tuple(
+        replace(
+            frame,
+            frame_object_ref=f"processing/video-frames/{asset_id}/front/{frame.index}.png",
+            frame_hash="a" * 64,
+        )
+        for frame in _frames()
+    )
+    handler = VideoDecodeHandler(
+        session,
+        FakeDecoder(frames),
+        resolver=FakeResolver(((asset_id, "raw/videos/front.mp4", "front"),)),
+    )
+
+    handler(_context(_FakeRun((asset_id,)), project.id))
+
+    rows = session.scalars(select(VideoFrameModel)).all()
+    assert [row.frame_object_ref for row in rows] == [
+        f"processing/video-frames/{asset_id}/front/0.png",
+        f"processing/video-frames/{asset_id}/front/1.png",
+    ]
+    assert [row.frame_hash for row in rows] == ["a" * 64, "a" * 64]
+
+
+def test_partial_or_non_sha256_lineage_fails_closed(
+    session_and_project: tuple,
+) -> None:
+    """不成对或格式错误的血缘事实必须在任何写入前拒绝。"""
+    session, project = session_and_project
+    asset_id = uuid4()
+    bad = replace(_frames()[0], frame_object_ref="processing/frame.png")
+    handler = VideoDecodeHandler(
+        session,
+        FakeDecoder((bad,)),
+        resolver=FakeResolver(((asset_id, "raw/videos/front.mp4", "front"),)),
+    )
+
+    with pytest.raises(StageFailure, match="object_ref/Hash"):
+        handler(_context(_FakeRun((asset_id,)), project.id))
+    assert session.scalars(select(VideoFrameModel)).all() == []
+
+    invalid_hash = replace(
+        _frames()[0], frame_object_ref="processing/frame.png", frame_hash="A" * 64
+    )
+    handler = VideoDecodeHandler(
+        session,
+        FakeDecoder((invalid_hash,)),
+        resolver=FakeResolver(((asset_id, "raw/videos/front.mp4", "front"),)),
+    )
+    with pytest.raises(StageFailure, match="64 位小写"):
+        handler(_context(_FakeRun((asset_id,)), project.id))
     assert session.scalars(select(VideoFrameModel)).all() == []

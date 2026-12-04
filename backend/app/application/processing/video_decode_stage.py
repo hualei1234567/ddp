@@ -27,6 +27,8 @@ ffprobe 细节。
 from __future__ import annotations
 
 import logging
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
@@ -37,9 +39,14 @@ from sqlalchemy.orm import Session
 from app.application.processing.stages import (
     StageArtifact,
     StageContext,
+    StageFailure,
     StageOutcome,
 )
 from app.domain.processing.artifacts import ProcessingArtifactKind
+from app.domain.processing.frame_boundaries import (
+    FrameBoundaryError,
+    validate_frame_boundaries,
+)
 from app.domain.processing.steps import ProcessingStepStatus
 from app.infrastructure.db.models.video_frame import VideoFrameModel
 
@@ -53,6 +60,7 @@ PARSER_VERSION = "ddp.video_decode/1.0.0"
 
 #: 帧索引产物的 schema 版本（内容结构版本，不是数据库迁移版本）。
 FRAME_INDEX_SCHEMA_VERSION = "ddp.video.frame-index/1.0.0"
+_FRAME_HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +77,9 @@ class DecodedFrame:
     pixel_format: str | None
     is_keyframe: bool
     decode_status: str
+    # 只有解码器/物化器能提供这两个事实；处理器不会根据 index/PTS 猜 Hash。
+    frame_object_ref: str | None = None
+    frame_hash: str | None = None
 
 
 class VideoInputResolver(Protocol):
@@ -96,6 +107,30 @@ class VideoDecoder(Protocol):
     ) -> tuple[DecodedFrame, ...]: ...
 
 
+def _validate_frame_lineage(frame: DecodedFrame, *, stream_id: str) -> None:
+    """校验解码器提供的帧对象血缘，不根据元数据伪造引用或 Hash。"""
+    object_ref = frame.frame_object_ref
+    frame_hash = frame.frame_hash
+    if (object_ref is None) != (frame_hash is None):
+        raise StageFailure(
+            "frame_lineage_incomplete",
+            f"视频流 {stream_id} 帧 {frame.index} 的 object_ref/Hash 必须成对提供",
+            retryable=False,
+        )
+    if object_ref is not None and not object_ref.strip():
+        raise StageFailure(
+            "frame_object_ref_invalid",
+            f"视频流 {stream_id} 帧 {frame.index} 的 object_ref 为空",
+            retryable=False,
+        )
+    if frame_hash is not None and not _FRAME_HASH_PATTERN.fullmatch(frame_hash):
+        raise StageFailure(
+            "frame_hash_invalid",
+            f"视频流 {stream_id} 帧 {frame.index} 的 Hash 必须是 64 位小写 SHA-256",
+            retryable=False,
+        )
+
+
 class VideoDecodeHandler:
     """``VIDEO_DECODE`` 阶段处理器。"""
 
@@ -106,11 +141,17 @@ class VideoDecodeHandler:
         *,
         resolver: VideoInputResolver | None = None,
         max_frames: int = 100_000,
+        expected_frame_counts: Mapping[tuple[UUID, str], int] | None = None,
     ) -> None:
+        if max_frames <= 0:
+            raise ValueError("max_frames 必须为正整数")
         self._session = session
         self._decoder = decoder
         self._resolver = resolver
         self._max_frames = max_frames
+        # 期望值只能来自已验签的源 manifest；未提供时仅校验解码序列自身，
+        # 绝不接受客户端或模型在运行时覆盖。
+        self._expected_frame_counts = expected_frame_counts or {}
 
     def __call__(self, context: StageContext) -> StageOutcome:
         run = context.run
@@ -121,8 +162,7 @@ class VideoDecodeHandler:
                 log_summary="运行未登记视频输入，本阶段跳过（无视频可解码）",
             )
 
-        artifacts: list[StageArtifact] = []
-        total_frames = 0
+        decoded: list[tuple[UUID, str, str, tuple[DecodedFrame, ...], int]] = []
         for asset_id, storage_reference, stream_id in inputs:
             frames = self._decoder.decode(
                 asset_id=asset_id,
@@ -134,8 +174,29 @@ class VideoDecodeHandler:
                     f"解码帧数 {len(frames)} 超过上限 {self._max_frames}："
                     "拒绝把异常大的帧索引写入库"
                 )
+            try:
+                boundary = validate_frame_boundaries(
+                    frames,
+                    expected_frame_count=self._expected_frame_counts.get((asset_id, stream_id)),
+                )
+            except FrameBoundaryError as exc:
+                # 对账失败必须 fail-closed，且在所有流校验完成前不写入任何帧。
+                raise StageFailure(
+                    exc.code,
+                    f"视频流 {stream_id} 帧边界校验失败：{exc.message}",
+                    retryable=False,
+                ) from exc
+            for frame in frames:
+                _validate_frame_lineage(frame, stream_id=stream_id)
+            decoded.append(
+                (asset_id, storage_reference, stream_id, frames, boundary.actual_frame_count)
+            )
+
+        artifacts: list[StageArtifact] = []
+        total_frames = 0
+        for asset_id, storage_reference, stream_id, frames, frame_count in decoded:
             self._persist(context, asset_id, stream_id, frames)
-            total_frames += len(frames)
+            total_frames += frame_count
             artifacts.append(
                 StageArtifact(
                     kind=ProcessingArtifactKind.METADATA,
@@ -206,8 +267,9 @@ class VideoDecodeHandler:
                     codec=frame.codec,
                     is_keyframe=frame.is_keyframe,
                     decode_status=frame.decode_status,
-                    frame_object_ref=None,
-                    frame_hash=None,
+                    # 血缘只接受解码器/物化器提供的真实值；禁止从 asset/index/PTS 猜测。
+                    frame_object_ref=frame.frame_object_ref,
+                    frame_hash=frame.frame_hash,
                     parser_version=PARSER_VERSION,
                     created_at=now,
                 )

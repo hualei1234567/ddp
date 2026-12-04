@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import boto3
+from botocore.client import BaseClient
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -35,12 +36,18 @@ class S3MultipartStorage:
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
-        self._client = boto3.client(
+        self._client = self._build_client(settings.s3_endpoint)
+        self._presign_client = self._build_client(
+            settings.s3_public_endpoint or settings.s3_endpoint
+        )
+
+    def _build_client(self, endpoint: str) -> BaseClient:
+        return boto3.client(
             "s3",
-            endpoint_url=settings.s3_endpoint,
-            aws_access_key_id=settings.s3_access_key,
-            aws_secret_access_key=settings.s3_secret_key,
-            region_name=settings.s3_region,
+            endpoint_url=endpoint,
+            aws_access_key_id=self._settings.s3_access_key,
+            aws_secret_access_key=self._settings.s3_secret_key,
+            region_name=self._settings.s3_region,
             # MinIO 只接受 SigV4；自定义 endpoint 下 botocore 默认可能选 SigV2。
             config=Config(
                 signature_version="s3v4",
@@ -88,7 +95,7 @@ class S3MultipartStorage:
             params["ChecksumSHA256"] = checksum_sha256_base64
             headers["x-amz-checksum-sha256"] = checksum_sha256_base64
         try:
-            url = self._client.generate_presigned_url(
+            url = self._presign_client.generate_presigned_url(
                 _UPLOAD_PART,
                 Params=params,
                 ExpiresIn=expires_in_seconds,
@@ -112,7 +119,7 @@ class S3MultipartStorage:
         if expires_in_seconds <= 0:
             raise ObjectStorageUnavailableError("下载 URL 有效期必须为正数")
         try:
-            url = self._client.generate_presigned_url(
+            url = self._presign_client.generate_presigned_url(
                 _GET_OBJECT,
                 Params={"Bucket": self.bucket, "Key": object_key},
                 ExpiresIn=expires_in_seconds,
