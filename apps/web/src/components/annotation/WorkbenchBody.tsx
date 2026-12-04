@@ -2,6 +2,7 @@ import {
   Alert,
   Button,
   Card,
+  Collapse,
   Descriptions,
   Divider,
   Select,
@@ -12,9 +13,7 @@ import {
 } from "antd";
 import type { ReactNode } from "react";
 
-import type {
-  AnnotationFeedback,
-} from "../../services/annotationPresentation";
+import type { AnnotationFeedback } from "../../services/annotationPresentation";
 import {
   presentAnnotationStatus,
   presentProgress,
@@ -24,7 +23,10 @@ import type {
   FieldIssue,
   EpisodeFormValues,
 } from "../../services/annotationValidation";
-import type { WorkbenchPartialError, WorkbenchData } from "../../services/annotationWorkbench";
+import type {
+  WorkbenchPartialError,
+  WorkbenchData,
+} from "../../services/annotationWorkbench";
 import { DATA_SOURCE_VALUES, type DataSource } from "../../types/annotation";
 import type { ApiError } from "../../services/api";
 import type { PagePhase } from "../../services/pagePhase";
@@ -95,7 +97,11 @@ function SaveStateText({
   return "草稿会在输入后自动保存到本机。";
 }
 
-function DraftNotice({ notice }: { notice: DraftLoadStatus | null }): ReactNode {
+function DraftNotice({
+  notice,
+}: {
+  notice: DraftLoadStatus | null;
+}): ReactNode {
   if (notice === "incompatible") {
     return (
       <PageState
@@ -129,11 +135,7 @@ function DraftNotice({ notice }: { notice: DraftLoadStatus | null }): ReactNode 
   return null;
 }
 
-function RecordPreview({
-  data,
-}: {
-  data: WorkbenchData;
-}) {
+function RecordPreview({ data }: { data: WorkbenchData }) {
   const records = data.existingDraft?.records ?? [];
   if (records.length === 0) {
     return (
@@ -148,7 +150,9 @@ function RecordPreview({
         <Card
           key={record.annotation_id}
           size="small"
-          title={<IdentifierValue value={record.episode_id} label="Episode ID" />}
+          title={
+            <IdentifierValue value={record.episode_id} label="Episode ID" />
+          }
         >
           {record.labels.map((label) => (
             <div key={label.label_key}>
@@ -182,7 +186,10 @@ function Summary({ data }: { data: WorkbenchData }) {
       </Descriptions.Item>
       <Descriptions.Item label="优先级">{data.task.priority}</Descriptions.Item>
       <Descriptions.Item label="分配">
-        <IdentifierValue value={data.assignment.assignment_id} label="分配 ID" />
+        <IdentifierValue
+          value={data.assignment.assignment_id}
+          label="分配 ID"
+        />
       </Descriptions.Item>
       <Descriptions.Item label="分配状态">
         <AnnotationStatusTag value={data.assignment.status} />
@@ -291,9 +298,13 @@ export default function WorkbenchBody({
   const showForm =
     data.existingDraft === null &&
     (data.latestSubmission === null ||
-      ["REJECTED", "REWORK_REQUIRED", "RESOLVED_REWORK", "RESOLVED_REJECTED", "WITHDRAWN"].includes(
-        data.latestSubmission.status,
-      ));
+      [
+        "REJECTED",
+        "REWORK_REQUIRED",
+        "RESOLVED_REWORK",
+        "RESOLVED_REJECTED",
+        "WITHDRAWN",
+      ].includes(data.latestSubmission.status));
 
   const submitDisabledReason =
     disabledReason ??
@@ -319,8 +330,7 @@ export default function WorkbenchBody({
             <span>
               {partialErrors
                 .map(
-                  (item) =>
-                    `${item.scope}（${item.error.code ?? "unknown"}）`,
+                  (item) => `${item.scope}（${item.error.code ?? "unknown"}）`,
                 )
                 .join("；")}
               。已展示可用数据，请重试或联系管理员。
@@ -346,159 +356,254 @@ export default function WorkbenchBody({
           description="标注员无法填写这些标签，提交会被服务端拒绝。请联系标注管理员调整 Schema 可见性或必填规则。"
         />
       ) : null}
-      <Summary data={data} />
+      <Collapse
+        size="small"
+        defaultActiveKey={["summary"]}
+        items={[
+          {
+            key: "summary",
+            label: "任务摘要",
+            children: <Summary data={data} />,
+          },
+        ]}
+      />
 
-      {data.latestSubmission !== null && data.latestSubmission.status !== "DRAFT" ? (
-        <Alert
-          type={
-            presentAnnotationStatus(data.latestSubmission.status).tone === "error"
-              ? "warning"
-              : "info"
-          }
-          showIcon
-          message={`最新提交 v${data.latestSubmission.submission_version}：${
-            presentAnnotationStatus(data.latestSubmission.status).label
-          }`}
-          description={
-            showForm
-              ? "上一版本已终结，可基于返工要求创建新版本。"
-              : "当前版本仍在流程中，工作台暂不允许创建新提交。"
-          }
+      {data.latestSubmission !== null &&
+      data.latestSubmission.status !== "DRAFT" ? (
+        <Collapse
+          size="small"
+          defaultActiveKey={["latest-submission"]}
+          items={[
+            {
+              key: "latest-submission",
+              label: "最新提交状态",
+              children: (
+                <Alert
+                  type={
+                    presentAnnotationStatus(data.latestSubmission.status)
+                      .tone === "error"
+                      ? "warning"
+                      : "info"
+                  }
+                  showIcon
+                  message={`最新提交 v${data.latestSubmission.submission_version}：${
+                    presentAnnotationStatus(data.latestSubmission.status).label
+                  }`}
+                  description={
+                    showForm
+                      ? "上一版本已终结，可基于返工要求创建新版本。"
+                      : "当前版本仍在流程中，工作台暂不允许创建新提交。"
+                  }
+                />
+              ),
+            },
+          ]}
         />
       ) : null}
 
       {data.existingDraft !== null ? (
-        <Card
+        <Collapse
           size="small"
-          title="服务端已有草稿"
-          extra={
-            <Space wrap>
-              <Button
-                type="primary"
-                loading={busyAction === "submit-draft"}
-                disabled={!online || busyAction !== null}
-                onClick={onSubmitDraft}
-              >
-                提交该版本
-              </Button>
-              <Button
-                danger
-                loading={busyAction === "withdraw-draft"}
-                disabled={busyAction !== null}
-                onClick={onWithdrawDraft}
-              >
-                撤回草稿
-              </Button>
-            </Space>
-          }
-        >
-          <Space direction="vertical" size={10} className="ddp-stack">
-            <Typography.Text type="secondary">
-              服务端草稿内容不可原地编辑；如需重新填写，请先撤回。
-            </Typography.Text>
-            <RecordPreview data={data} />
-          </Space>
-        </Card>
+          defaultActiveKey={["server-draft"]}
+          items={[
+            {
+              key: "server-draft",
+              label: "服务端已有草稿",
+              extra: (
+                <Space wrap>
+                  <Button
+                    type="primary"
+                    loading={busyAction === "submit-draft"}
+                    disabled={!online || busyAction !== null}
+                    onClick={onSubmitDraft}
+                  >
+                    提交该版本
+                  </Button>
+                  <Button
+                    danger
+                    loading={busyAction === "withdraw-draft"}
+                    disabled={busyAction !== null}
+                    onClick={onWithdrawDraft}
+                  >
+                    撤回草稿
+                  </Button>
+                </Space>
+              ),
+              children: (
+                <Space direction="vertical" size={10} className="ddp-stack">
+                  <Typography.Text type="secondary">
+                    服务端草稿内容不可原地编辑；如需重新填写，请先撤回。
+                  </Typography.Text>
+                  <RecordPreview data={data} />
+                </Space>
+              ),
+            },
+          ]}
+        />
       ) : null}
 
       {showForm ? (
-        <Card title="标注表单" size="small">
-          <Space direction="vertical" size={14} className="ddp-stack">
-            <DraftNotice notice={draftNotice} />
-            <Space wrap>
-              <Typography.Text type="secondary">
-                <SaveStateText state={saveState} updatedAt={draftUpdatedAt} />
-              </Typography.Text>
-              {!storageAvailable ? (
-                <Tag color="orange">仅当前页面</Tag>
-              ) : null}
-              <Button size="small" onClick={onResetDraft} disabled={busyAction !== null}>
-                清除本地草稿
-              </Button>
-            </Space>
-            {disabledReason ? (
-              <Alert type="info" showIcon message="当前不可提交" description={disabledReason} />
-            ) : null}
-            <Space wrap>
-              <Typography.Text>数据来源</Typography.Text>
-              <Select<DataSource>
-                value={dataSource}
-                options={DATA_SOURCE_VALUES.map((value) => ({
-                  value,
-                  label: value,
-                }))}
-                disabled={disabledReason !== null || busyAction !== null}
-                onChange={onDataSourceChange}
-                style={{ width: 160 }}
-              />
-              <Typography.Text type="secondary">
-                必须如实标注；合成或模拟数据不得冒充 REAL。
-              </Typography.Text>
-            </Space>
-            <Divider />
-            {data.episodes.length === 0 ? (
-              <PageState
-                compact
-                variant="empty"
-                title="没有可标注的 Episode"
-                description="批次与样本集均未提供 Episode；请检查批次 item_refs 或样本集快照。"
-              />
-            ) : (
-              <Space direction="vertical" size={12} className="ddp-stack">
-                {data.episodes.map((episode) => (
-                  <EpisodeEditor
-                    key={episode.episode_id}
-                    projectId={projectId}
-                    episode={episode}
-                    definitions={definitions}
-                    values={values[episode.episode_id] ?? {}}
-                    errors={issuesForEpisode(episode.episode_id)}
-                    disabled={disabledReason !== null || busyAction !== null}
-                    onChange={(labelKey, value) =>
-                      onFieldChange(episode.episode_id, labelKey, value)
-                    }
-                    aiSuggestions={data.aiSuggestions}
-                  />
-                ))}
-              </Space>
-            )}
-            {recordIssues.length > 0 ? (
-              <Alert
-                type="error"
-                showIcon
-                message="记录级校验未通过"
-                description={recordIssues.map((issue) => issue.message).join("；")}
-              />
-            ) : null}
-            {validationAttempted && validationIssues.length > 0 ? (
-              <Alert
-                type="error"
-                showIcon
-                message={`还有 ${validationIssues.length} 项未完成`}
-                description="请根据字段下方提示补齐必填、类型、范围或时间片段后再次提交。"
-              />
-            ) : null}
-            <Space wrap>
-              <Tooltip title={submitDisabledReason ?? ""}>
-                <span>
-                  <Button
-                    type="primary"
-                    loading={busyAction === "submit"}
-                    disabled={
-                      submitDisabledReason !== null ||
-                      busyAction !== null ||
-                      data.episodes.length === 0
-                    }
-                    onClick={onSubmit}
-                  >
-                    提交标注
-                  </Button>
-                </span>
-              </Tooltip>
-              <Button onClick={onBackToList}>返回任务详情</Button>
-            </Space>
-          </Space>
-        </Card>
+        <Collapse
+          size="small"
+          defaultActiveKey={["annotation-form"]}
+          items={[
+            {
+              key: "annotation-form",
+              label: "标注表单",
+              children: (
+                <Space direction="vertical" size={14} className="ddp-stack">
+                  <DraftNotice notice={draftNotice} />
+                  <Space wrap>
+                    <Typography.Text type="secondary">
+                      <SaveStateText
+                        state={saveState}
+                        updatedAt={draftUpdatedAt}
+                      />
+                    </Typography.Text>
+                    {!storageAvailable ? (
+                      <Tag color="orange">仅当前页面</Tag>
+                    ) : null}
+                    <Button
+                      size="small"
+                      onClick={onResetDraft}
+                      disabled={busyAction !== null}
+                    >
+                      清除本地草稿
+                    </Button>
+                  </Space>
+                  {disabledReason ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      message="当前不可提交"
+                      description={disabledReason}
+                    />
+                  ) : null}
+                  <Space wrap>
+                    <Typography.Text>数据来源</Typography.Text>
+                    <Select<DataSource>
+                      value={dataSource}
+                      options={DATA_SOURCE_VALUES.map((value) => ({
+                        value,
+                        label: value,
+                      }))}
+                      disabled={disabledReason !== null || busyAction !== null}
+                      onChange={onDataSourceChange}
+                      style={{ width: 160 }}
+                    />
+                    <Typography.Text type="secondary">
+                      必须如实标注；合成或模拟数据不得冒充 REAL。
+                    </Typography.Text>
+                  </Space>
+                  <Divider />
+                  {data.episodes.length === 0 ? (
+                    <PageState
+                      compact
+                      variant="empty"
+                      title="没有可标注的 Episode"
+                      description="批次与样本集均未提供 Episode；请检查批次 item_refs 或样本集快照。"
+                    />
+                  ) : (
+                    <Space direction="vertical" size={12} className="ddp-stack">
+                      {data.episodes.map((episode) => {
+                        const episodeErrors = issuesForEpisode(
+                          episode.episode_id,
+                        );
+                        const hasEpisodeErrors =
+                          Object.keys(episodeErrors).length > 0;
+                        return (
+                          <Collapse
+                            key={episode.episode_id}
+                            size="small"
+                            defaultActiveKey={
+                              hasEpisodeErrors ? [episode.episode_id] : []
+                            }
+                            items={[
+                              {
+                                key: episode.episode_id,
+                                label: (
+                                  <Space size={8}>
+                                    <span>
+                                      Episode ·{" "}
+                                      {episode.code ??
+                                        episode.episode_id.slice(0, 8)}
+                                    </span>
+                                    {hasEpisodeErrors ? (
+                                      <Tag color="error">有待修正项</Tag>
+                                    ) : null}
+                                  </Space>
+                                ),
+                                forceRender: true,
+                                children: (
+                                  <EpisodeEditor
+                                    projectId={projectId}
+                                    episode={episode}
+                                    definitions={definitions}
+                                    values={values[episode.episode_id] ?? {}}
+                                    errors={episodeErrors}
+                                    disabled={
+                                      disabledReason !== null ||
+                                      busyAction !== null
+                                    }
+                                    onChange={(labelKey, value) =>
+                                      onFieldChange(
+                                        episode.episode_id,
+                                        labelKey,
+                                        value,
+                                      )
+                                    }
+                                    aiSuggestions={data.aiSuggestions}
+                                  />
+                                ),
+                              },
+                            ]}
+                          />
+                        );
+                      })}
+                    </Space>
+                  )}
+                  {recordIssues.length > 0 ? (
+                    <Alert
+                      type="error"
+                      showIcon
+                      message="记录级校验未通过"
+                      description={recordIssues
+                        .map((issue) => issue.message)
+                        .join("；")}
+                    />
+                  ) : null}
+                  {validationAttempted && validationIssues.length > 0 ? (
+                    <Alert
+                      type="error"
+                      showIcon
+                      message={`还有 ${validationIssues.length} 项未完成`}
+                      description="请根据字段下方提示补齐必填、类型、范围或时间片段后再次提交。"
+                    />
+                  ) : null}
+                  <Space wrap>
+                    <Tooltip title={submitDisabledReason ?? ""}>
+                      <span>
+                        <Button
+                          type="primary"
+                          loading={busyAction === "submit"}
+                          disabled={
+                            submitDisabledReason !== null ||
+                            busyAction !== null ||
+                            data.episodes.length === 0
+                          }
+                          onClick={onSubmit}
+                        >
+                          提交标注
+                        </Button>
+                      </span>
+                    </Tooltip>
+                    <Button onClick={onBackToList}>返回任务详情</Button>
+                  </Space>
+                </Space>
+              ),
+            },
+          ]}
+        />
       ) : null}
     </Space>
   );

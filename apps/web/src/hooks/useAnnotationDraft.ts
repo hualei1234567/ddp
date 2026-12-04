@@ -16,11 +16,21 @@ import type {
   EpisodeFormValues,
 } from "../services/annotationValidation";
 import type { AnnotationSchema } from "../types/annotation";
+import type {
+  TimelineSegmentsByEpisode,
+  TrackSegmentItem,
+} from "../services/multiTrackTimeline";
 
-export type DraftSaveState = "idle" | "saving" | "saved" | "failed" | "unavailable";
+export type DraftSaveState =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "failed"
+  | "unavailable";
 
 export interface UseAnnotationDraftResult {
   values: Record<string, EpisodeFormValues>;
+  timelineSegmentsByEpisode: TimelineSegmentsByEpisode;
   ready: boolean;
   notice: DraftLoadStatus | null;
   saveState: DraftSaveState;
@@ -32,6 +42,10 @@ export interface UseAnnotationDraftResult {
     value: DraftFieldValue,
   ) => void;
   replaceValues: (values: Record<string, EpisodeFormValues>) => void;
+  updateTimelineSegments: (
+    episodeId: string,
+    segments: readonly TrackSegmentItem[],
+  ) => void;
   /** 立即落盘，供提交失败后刷新前保留当前输入。 */
   flushDraft: () => boolean;
   resetDraft: () => void;
@@ -52,6 +66,8 @@ export function useAnnotationDraft(params: {
   const { projectId, assignmentId, schema, episodes } = params;
   const storageRef = useRef<DraftStorage | null>(browserDraftStorage());
   const [values, setValues] = useState<Record<string, EpisodeFormValues>>({});
+  const [timelineSegmentsByEpisode, setTimelineSegmentsByEpisode] =
+    useState<TimelineSegmentsByEpisode>({});
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState<DraftLoadStatus | null>(null);
   const [saveState, setSaveState] = useState<DraftSaveState>("idle");
@@ -65,7 +81,14 @@ export function useAnnotationDraft(params: {
     }
     const storage = storageRef.current;
     if (storage === null) {
-      setValues(hydrateFormValues(schema, episodes.map((e) => e.episode_id), null));
+      setValues(
+        hydrateFormValues(
+          schema,
+          episodes.map((e) => e.episode_id),
+          null,
+        ),
+      );
+      setTimelineSegmentsByEpisode({});
       setNotice(null);
       setSaveState("unavailable");
       setUpdatedAt(null);
@@ -86,6 +109,7 @@ export function useAnnotationDraft(params: {
         draft,
       ),
     );
+    setTimelineSegmentsByEpisode(draft?.timelineSegmentsByEpisode ?? {});
     setNotice(result.status);
     setUpdatedAt(draft?.updatedAt ?? null);
     setSaveState("idle");
@@ -111,6 +135,7 @@ export function useAnnotationDraft(params: {
         },
         values,
         now,
+        timelineSegmentsByEpisode,
       );
       const saved = saveAnnotationDraft(storage, draft);
       setSaveState(saved ? "saved" : "failed");
@@ -119,7 +144,14 @@ export function useAnnotationDraft(params: {
       }
     }, AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [assignmentId, projectId, ready, schema, values]);
+  }, [
+    assignmentId,
+    projectId,
+    ready,
+    schema,
+    timelineSegmentsByEpisode,
+    values,
+  ]);
 
   const updateField = useCallback(
     (episodeId: string, labelKey: string, value: DraftFieldValue) => {
@@ -141,6 +173,16 @@ export function useAnnotationDraft(params: {
     [],
   );
 
+  const updateTimelineSegments = useCallback(
+    (episodeId: string, segments: readonly TrackSegmentItem[]) => {
+      setTimelineSegmentsByEpisode((previous) => ({
+        ...previous,
+        [episodeId]: [...segments],
+      }));
+    },
+    [],
+  );
+
   const flushDraft = useCallback((): boolean => {
     const storage = storageRef.current;
     if (storage === null || schema === null) {
@@ -153,6 +195,7 @@ export function useAnnotationDraft(params: {
         { projectId, assignmentId, schemaSha256: schema.schema_sha256 },
         values,
         now,
+        timelineSegmentsByEpisode,
       ),
     );
     setSaveState(saved ? "saved" : "failed");
@@ -160,7 +203,7 @@ export function useAnnotationDraft(params: {
       setUpdatedAt(now);
     }
     return saved;
-  }, [assignmentId, projectId, schema, values]);
+  }, [assignmentId, projectId, schema, timelineSegmentsByEpisode, values]);
 
   const resetDraft = useCallback(() => {
     const storage = storageRef.current;
@@ -176,6 +219,7 @@ export function useAnnotationDraft(params: {
         ),
       );
     }
+    setTimelineSegmentsByEpisode({});
     setNotice(null);
     setUpdatedAt(null);
     setSaveState(storage === null ? "unavailable" : "idle");
@@ -183,6 +227,7 @@ export function useAnnotationDraft(params: {
 
   return {
     values,
+    timelineSegmentsByEpisode,
     ready,
     notice,
     saveState,
@@ -190,6 +235,7 @@ export function useAnnotationDraft(params: {
     updatedAt,
     updateField,
     replaceValues,
+    updateTimelineSegments,
     flushDraft,
     resetDraft,
   };

@@ -63,7 +63,9 @@ describe("标注工作台主体状态", () => {
   });
 
   it("Loading 与 Error 状态齐全", () => {
-    expect(render({ phase: "loading", data: null })).toContain("正在加载标注工作台");
+    expect(render({ phase: "loading", data: null })).toContain(
+      "正在加载标注工作台",
+    );
     const errorHtml = render({
       phase: "error",
       data: null,
@@ -86,6 +88,22 @@ describe("标注工作台主体状态", () => {
     expect(html).toContain("当前不可提交");
     expect(html).toContain("ASSIGNED");
     expect(html).toContain("网络离线");
+  });
+
+  it("长页面模块提供折叠入口，校验错误 Episode 自动展开", () => {
+    const html = render({
+      validationAttempted: true,
+      validationIssues: [
+        {
+          field: "55555555-5555-7555-8555-555555555555.action",
+          message: "该标签为必填项",
+        },
+      ],
+    });
+    expect(html).toContain("任务摘要");
+    expect(html).toContain("标注表单");
+    expect(html).toContain("有待修正项");
+    expect(html).toContain("该标签为必填项");
   });
 
   it("部分数据失败显示 Partial 与错误码", () => {

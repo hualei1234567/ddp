@@ -5,6 +5,10 @@ import {
   type EpisodeFormValues,
   type TimeRangeInput,
 } from "./annotationValidation";
+import {
+  parseTrackSegments,
+  type TimelineSegmentsByEpisode,
+} from "./multiTrackTimeline";
 
 export const ANNOTATION_DRAFT_VERSION = 1;
 
@@ -15,13 +19,11 @@ export interface AnnotationDraft {
   schemaSha256: string;
   updatedAt: number;
   values: Record<string, EpisodeFormValues>;
+  /** 多轨片段与表单值共用同一份正式草稿，不另建标注状态源。 */
+  timelineSegmentsByEpisode: TimelineSegmentsByEpisode;
 }
 
-export type DraftLoadStatus =
-  | "ready"
-  | "missing"
-  | "invalid"
-  | "incompatible";
+export type DraftLoadStatus = "ready" | "missing" | "invalid" | "incompatible";
 
 export interface DraftLoadResult {
   status: DraftLoadStatus;
@@ -68,9 +70,28 @@ function isFieldValue(value: unknown): value is DraftFieldValue {
 
 function isEpisodeValues(value: unknown): value is EpisodeFormValues {
   return (
-    isRecord(value) &&
-    Object.values(value).every((item) => isFieldValue(item))
+    isRecord(value) && Object.values(value).every((item) => isFieldValue(item))
   );
+}
+
+function parseTimelineSegments(
+  value: unknown,
+): TimelineSegmentsByEpisode | null {
+  if (value === undefined) {
+    return {};
+  }
+  if (!isRecord(value)) {
+    return null;
+  }
+  const result: TimelineSegmentsByEpisode = {};
+  for (const [episodeId, rawSegments] of Object.entries(value)) {
+    const segments = parseTrackSegments(rawSegments);
+    if (segments === null) {
+      return null;
+    }
+    result[episodeId] = segments;
+  }
+  return result;
 }
 
 function parseDraft(raw: string): AnnotationDraft | null {
@@ -94,6 +115,12 @@ function parseDraft(raw: string): AnnotationDraft | null {
   ) {
     return null;
   }
+  const timelineSegmentsByEpisode = parseTimelineSegments(
+    parsed.timelineSegmentsByEpisode,
+  );
+  if (timelineSegmentsByEpisode === null) {
+    return null;
+  }
   return {
     version: ANNOTATION_DRAFT_VERSION,
     projectId: parsed.projectId,
@@ -101,6 +128,7 @@ function parseDraft(raw: string): AnnotationDraft | null {
     schemaSha256: parsed.schemaSha256,
     updatedAt: parsed.updatedAt,
     values: parsed.values as Record<string, EpisodeFormValues>,
+    timelineSegmentsByEpisode,
   };
 }
 
@@ -173,6 +201,7 @@ export function createAnnotationDraft(
   },
   values: Record<string, EpisodeFormValues>,
   now = Date.now(),
+  timelineSegmentsByEpisode: TimelineSegmentsByEpisode = {},
 ): AnnotationDraft {
   return {
     version: ANNOTATION_DRAFT_VERSION,
@@ -181,6 +210,7 @@ export function createAnnotationDraft(
     schemaSha256: identity.schemaSha256,
     updatedAt: now,
     values,
+    timelineSegmentsByEpisode,
   };
 }
 

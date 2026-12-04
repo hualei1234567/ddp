@@ -17,6 +17,10 @@ import {
 } from "./annotationValidation";
 import { fetchAllCursorPages } from "./cursorPage";
 import type { CollectionsApi } from "./collections";
+import {
+  mergeTimelineSegmentsIntoValues,
+  type TimelineSegmentsByEpisode,
+} from "./multiTrackTimeline";
 
 export interface WorkbenchPartialError {
   scope: string;
@@ -56,9 +60,11 @@ function latestByVersion(
   if (submissions.length === 0) {
     return null;
   }
-  return [...submissions].sort(
-    (left, right) => right.submission_version - left.submission_version,
-  )[0] ?? null;
+  return (
+    [...submissions].sort(
+      (left, right) => right.submission_version - left.submission_version,
+    )[0] ?? null
+  );
 }
 
 async function loadEpisodes(
@@ -259,6 +265,7 @@ export function hasHiddenRequiredLabels(schema: AnnotationSchema): boolean {
 export function buildWorkbenchRecords(
   data: WorkbenchData,
   values: Record<string, EpisodeFormValues>,
+  timelineSegmentsByEpisode: TimelineSegmentsByEpisode = {},
 ): BuiltRecords {
   const visibleSchema: AnnotationSchema = {
     ...data.schema,
@@ -268,7 +275,21 @@ export function buildWorkbenchRecords(
     episodeId: episode.episode_id,
     episodeVersion: episode.episode_version,
   }));
-  return buildSubmissionRecords(visibleSchema, episodes, values);
+  const timeline = mergeTimelineSegmentsIntoValues(
+    visibleSchema,
+    data.episodes,
+    values,
+    timelineSegmentsByEpisode,
+  );
+  const built = buildSubmissionRecords(
+    visibleSchema,
+    episodes,
+    timeline.values,
+  );
+  return {
+    records: built.records,
+    issues: [...timeline.issues, ...built.issues],
+  };
 }
 
 /**

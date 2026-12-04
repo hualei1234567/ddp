@@ -72,6 +72,7 @@ function WorkbenchContent({
     schema: data?.schema ?? null,
     episodes: data?.episodes ?? [],
     readValues: () => draft.values,
+    readTimelineSegments: () => draft.timelineSegmentsByEpisode,
     applyValues: draft.replaceValues,
     latestSubmission: data?.latestSubmission ?? null,
     setFeedback,
@@ -105,8 +106,12 @@ function WorkbenchContent({
     if (data === null || !draft.ready) {
       return [];
     }
-    return buildWorkbenchRecords(data, draft.values).issues;
-  }, [data, draft.ready, draft.values]);
+    return buildWorkbenchRecords(
+      data,
+      draft.values,
+      draft.timelineSegmentsByEpisode,
+    ).issues;
+  }, [data, draft.ready, draft.timelineSegmentsByEpisode, draft.values]);
 
   const disabledReason = useMemo(() => {
     if (data === null) {
@@ -140,8 +145,22 @@ function WorkbenchContent({
   });
 
   const handleFieldChange = useCallback(
-    (episodeId: string, labelKey: string, value: Parameters<typeof draft.updateField>[2]) => {
+    (
+      episodeId: string,
+      labelKey: string,
+      value: Parameters<typeof draft.updateField>[2],
+    ) => {
       draft.updateField(episodeId, labelKey, value);
+    },
+    [draft],
+  );
+
+  const handleTimelineSegmentsChange = useCallback(
+    (
+      episodeId: string,
+      segments: Parameters<typeof draft.updateTimelineSegments>[1],
+    ) => {
+      draft.updateTimelineSegments(episodeId, segments);
     },
     [draft],
   );
@@ -164,7 +183,11 @@ function WorkbenchContent({
       });
       return;
     }
-    const built = buildWorkbenchRecords(data, draft.values);
+    const built = buildWorkbenchRecords(
+      data,
+      draft.values,
+      draft.timelineSegmentsByEpisode,
+    );
     if (built.issues.length > 0) {
       setFeedback({
         kind: "error",
@@ -199,9 +222,7 @@ function WorkbenchContent({
         { version: created.version },
       );
       draft.resetDraft();
-      setFeedback(
-        annotationSuccess("提交已冻结，等待复核。本地草稿已清除。"),
-      );
+      setFeedback(annotationSuccess("提交已冻结，等待复核。本地草稿已清除。"));
       setValidationAttempted(false);
       reloadAll();
     } catch (caught) {
@@ -215,7 +236,16 @@ function WorkbenchContent({
     } finally {
       setBusyAction(null);
     }
-  }, [data, dataSource, disabledReason, draft, online, projectId, reloadAll, conflict]);
+  }, [
+    conflict,
+    data,
+    dataSource,
+    disabledReason,
+    draft,
+    online,
+    projectId,
+    reloadAll,
+  ]);
 
   const handleSubmitDraft = useCallback(async () => {
     const submission = data?.existingDraft;
@@ -225,9 +255,14 @@ function WorkbenchContent({
     setBusyAction("submit-draft");
     setFeedback(null);
     try {
-      await annotationApi.actOnSubmission(projectId, submission.submission_id, "submit", {
-        version: submission.version,
-      });
+      await annotationApi.actOnSubmission(
+        projectId,
+        submission.submission_id,
+        "submit",
+        {
+          version: submission.version,
+        },
+      );
       setFeedback(annotationSuccess("服务端草稿已提交，等待复核。"));
       reloadAll();
     } catch (caught) {
@@ -250,10 +285,15 @@ function WorkbenchContent({
     setBusyAction("withdraw-draft");
     setFeedback(null);
     try {
-      await annotationApi.actOnSubmission(projectId, submission.submission_id, "withdraw", {
-        version: submission.version,
-        reason: "工作台撤回草稿以重新填写",
-      });
+      await annotationApi.actOnSubmission(
+        projectId,
+        submission.submission_id,
+        "withdraw",
+        {
+          version: submission.version,
+          reason: "工作台撤回草稿以重新填写",
+        },
+      );
       setFeedback(annotationSuccess("服务端草稿已撤回，可重新填写。"));
       reloadAll();
     } catch (caught) {
@@ -279,7 +319,9 @@ function WorkbenchContent({
     <Space wrap size={4}>
       <span>{data.task.code}</span>
       <span>· 分配 {data.assignment.assignment_id}</span>
-      <span>· Schema {data.schema.code} v{data.schema.schema_version}</span>
+      <span>
+        · Schema {data.schema.code} v{data.schema.schema_version}
+      </span>
       <span>· 更新于 {formatTimestamp(workbench.updatedAt)}</span>
     </Space>
   ) : (
@@ -300,7 +342,11 @@ function WorkbenchContent({
       >
         返回任务
       </Button>
-      <Button icon={<ReloadOutlined />} loading={workbench.refreshing} onClick={reloadAll}>
+      <Button
+        icon={<ReloadOutlined />}
+        loading={workbench.refreshing}
+        onClick={reloadAll}
+      >
         刷新
       </Button>
     </Space>
@@ -309,8 +355,8 @@ function WorkbenchContent({
   return (
     <PageContainer title={title} description={description} extra={extra}>
       <Typography.Paragraph type="secondary">
-        草稿保存在本机浏览器；提交后版本冻结，不可原地编辑。服务端会校验
-        Schema 快照、必填、类型、范围、时间片段与职责分离。
+        草稿保存在本机浏览器；提交后版本冻结，不可原地编辑。服务端会校验 Schema
+        快照、必填、类型、范围、时间片段与职责分离。
       </Typography.Paragraph>
       <OverdueSummaryCard projectId={projectId} />
       <WorkbenchBody
@@ -383,6 +429,9 @@ function WorkbenchContent({
         projectId={projectId}
         assignmentId={assignmentId}
         episodes={data?.episodes ?? []}
+        draftReady={draft.ready}
+        segmentsByEpisode={draft.timelineSegmentsByEpisode}
+        onSegmentsChange={handleTimelineSegmentsChange}
       />
       <AtomicActionSelectorCard
         projectId={projectId}
@@ -399,7 +448,10 @@ export default function AnnotationWorkbenchPage() {
 
   if (!projectId) {
     return (
-      <PageContainer title="标注工作台" description="标注工作台必须按项目隔离展示。">
+      <PageContainer
+        title="标注工作台"
+        description="标注工作台必须按项目隔离展示。"
+      >
         <ProjectScopeRequired scope="标注工作台" />
       </PageContainer>
     );
