@@ -106,13 +106,14 @@ class EpisodeSegmentationHandler:
                 retryable=False,
             )
 
-        creation_summary, had_boundaries = self._create_from_boundaries(context)
         if episode_ids:
             trace = self._check_traceability(context, episode_ids)
             return StageOutcome(
                 status=ProcessingStepStatus.SUCCEEDED.value,
-                log_summary=f"{trace}；{creation_summary}" if creation_summary else trace,
+                log_summary=trace,
             )
+
+        creation_summary, had_boundaries = self._create_from_boundaries(context)
         if had_boundaries:
             return StageOutcome(
                 status=ProcessingStepStatus.SUCCEEDED.value,

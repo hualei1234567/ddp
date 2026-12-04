@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -63,8 +64,11 @@ class _Episodes:
 
 
 class _EpisodeAssets:
+    def __init__(self, *episode_ids: UUID) -> None:
+        self._episode_ids = episode_ids
+
     def list_for_asset(self, scope: ProjectScope, asset_id: UUID) -> list[object]:
-        return []
+        return [SimpleNamespace(episode_id=episode_id) for episode_id in self._episode_ids]
 
 
 def _context(*episode_ids: UUID) -> StageContext:
@@ -274,6 +278,24 @@ def test_existing_episodes_still_report_traceability_without_creating() -> None:
 
     assert outcome.status == ProcessingStepStatus.SUCCEEDED.value
     assert "可追溯 1" in outcome.log_summary
+    assert creator.requests == []
+
+
+def test_existing_raw_asset_episode_is_not_resegmented() -> None:
+    creator = _Creator()
+    handler = EpisodeSegmentationHandler(
+        episodes=_Episodes(_episode()),
+        episode_assets=_EpisodeAssets(EPISODE_ID),  # type: ignore[arg-type]
+        rules=build_segmentation_rule_registry(),
+        metadata_reader=_MetadataReader({RAW_KEY: _mp4_document()}),
+        creator=creator,
+    )
+
+    outcome = handler(_raw_context(RAW_KEY))
+
+    assert outcome.status == ProcessingStepStatus.SUCCEEDED.value
+    assert "可追溯 1" in outcome.log_summary
+    assert "未执行重新切片" in outcome.log_summary
     assert creator.requests == []
 
 

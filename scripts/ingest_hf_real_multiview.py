@@ -143,7 +143,9 @@ def probe_video(path: Path) -> dict[str, float | int]:
         "height": int(stream["height"]),
         "fps": fps,
         "duration_seconds": round(float(stream["duration"]), 2),
-        "nb_frames": int(stream.get("nb_frames") or round(float(stream["duration"]) * fps)),
+        "nb_frames": int(
+            stream.get("nb_frames") or round(float(stream["duration"]) * fps)
+        ),
     }
 
 
@@ -176,21 +178,46 @@ def main() -> None:
     ingested: list[dict[str, object]] = []
     for spec in CAMERA_SPECS:
         mp4 = ensure_local_mp4(spec)
+        variant = TMP_DIR / f"{args.episode_id}-{spec['camera_id']}.mp4"
+        if not variant.exists() or variant.stat().st_size <= 100_000:
+            ffmpeg = shutil.which("ffmpeg")
+            if ffmpeg is None:
+                raise RuntimeError("未找到 ffmpeg，请先安装并加入 PATH")
+            subprocess.run(  # noqa: S603
+                [
+                    ffmpeg,
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(mp4),
+                    "-map_metadata",
+                    "-1",
+                    "-metadata",
+                    f"episode_id={args.episode_id}",
+                    "-c",
+                    "copy",
+                    str(variant),
+                ],
+                check=True,
+            )
+        mp4 = variant
         digest = sha256_file(mp4)
         size_bytes = mp4.stat().st_size
         meta = probe_video(mp4)
+        asset_id = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"ddp:{args.project_id}:{args.episode_id}:{SOURCE_DATASET}:{spec['camera_id']}",
+        )
         object_key = (
-            f"raw/{args.project_id}/hf_real/aloha_static_coffee_ep000/{spec['camera_id']}.mp4"
+            f"raw/{args.project_id}/{now.year:04d}/{now.month:02d}/{now.day:02d}/"
+            f"{asset_id}/content.mp4"
         )
         s3.upload_file(
             str(mp4),
             settings.s3_bucket,
             object_key,
             ExtraArgs={"ContentType": "video/mp4"},
-        )
-        asset_id = uuid.uuid5(
-            uuid.NAMESPACE_URL,
-            f"ddp:{args.project_id}:{SOURCE_DATASET}:{spec['camera_id']}",
         )
         raw_metadata = {
             "source_dataset": SOURCE_DATASET,
@@ -199,12 +226,14 @@ def main() -> None:
             "camera_id": spec["camera_id"],
             "camera_label": spec["label"],
             "hf_video_key": spec["hf_key"],
+            "episode_id": args.episode_id,
             "real_robot": True,
             **meta,
         }
         ingested.append(
             {
                 **spec,
+                "code": f"{spec['code']}-{args.episode_id[:8]}",
                 "asset_id": str(asset_id),
                 "object_key": object_key,
                 "sha256": digest,
@@ -248,7 +277,9 @@ def main() -> None:
                     "size_bytes": item["size_bytes"],
                     "sha256": item["sha256"],
                     "now": now,
-                    "raw_metadata": json.dumps(item["raw_metadata"], ensure_ascii=False),
+                    "raw_metadata": json.dumps(
+                        item["raw_metadata"], ensure_ascii=False
+                    ),
                     "user_id": args.uploaded_by,
                 },
             )
@@ -268,7 +299,9 @@ def main() -> None:
                     "id": item["asset_id"],
                     "project_id": args.project_id,
                     "now": now,
-                    "raw_metadata": json.dumps(item["raw_metadata"], ensure_ascii=False),
+                    "raw_metadata": json.dumps(
+                        item["raw_metadata"], ensure_ascii=False
+                    ),
                 },
             )
 
@@ -298,7 +331,11 @@ def main() -> None:
                       AND asset_id = CAST(:aid AS uuid)
                     """
                 ),
-                {"pid": args.project_id, "eid": args.episode_id, "aid": item["asset_id"]},
+                {
+                    "pid": args.project_id,
+                    "eid": args.episode_id,
+                    "aid": item["asset_id"],
+                },
             ).first()
             if not exists:
                 conn.execute(
