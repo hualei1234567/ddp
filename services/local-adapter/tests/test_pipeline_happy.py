@@ -144,6 +144,7 @@ def test_training_evaluation_and_inference_end_to_end(
     assert '"predicted_action"' in body
     completed = callbacks.payloads("inference.completed")
     assert len(completed) == 1
+    assert completed[0]["result_ref"]["artifact_type"] == "classification_predictions_v1"
     assert completed[0]["result_ref"]["row_count"] == 2
 
 

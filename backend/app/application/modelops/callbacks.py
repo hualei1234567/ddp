@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from app.application.modelops.evaluations import EvaluationUseCases
 from app.application.modelops.inference import InferenceTaskUseCases
+from app.application.modelops.inference_suggestion_bridge import InferenceSuggestionBridge
 from app.application.modelops.ports import (
     CallbackRecord,
     CallbackRepository,
@@ -41,12 +42,14 @@ class ModelCallbackUseCases:
         tasks: InferenceTaskUseCases,
         uow: UnitOfWork,
         nonce_ttl_seconds: int,
+        inference_suggestion_bridge: InferenceSuggestionBridge | None = None,
     ) -> None:
         self._callbacks = callbacks
         self._evaluations = evaluations
         self._tasks = tasks
         self._uow = uow
         self._nonce_ttl = nonce_ttl_seconds
+        self._inference_suggestion_bridge = inference_suggestion_bridge
 
     def handle(
         self,
@@ -121,7 +124,20 @@ class ModelCallbackUseCases:
         elif event_type in {"inference.completed", "inference.failed"}:
             if task_id is None:
                 raise DomainValidationError("推理回调缺少 task_id")
-            task = self._tasks.get(_scope(project_id), task_id)
+            scope = _scope(project_id)
+            task = self._tasks.get(scope, task_id)
+            if (
+                event_type == "inference.completed"
+                and self._inference_suggestion_bridge is not None
+                and self._inference_suggestion_bridge.handles(result_ref)
+            ):
+                # 事件图必须先通过对象、归属与内容校验；否则不能先把任务标记为成功。
+                self._inference_suggestion_bridge.record(
+                    scope=scope,
+                    task=task,
+                    event_id=event_id,
+                    result_ref=result_ref,
+                )
             self._tasks.complete_from_callback(
                 project_id=task.project_id,
                 task_id=task_id,

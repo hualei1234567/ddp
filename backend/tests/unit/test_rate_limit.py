@@ -86,7 +86,14 @@ def test_invalid_policy_is_rejected(limit: int, window_seconds: int) -> None:
 
 
 def test_build_rate_limiter_defaults_to_memory() -> None:
-    limiter = build_rate_limiter(Settings(env="local"))
+    limiter = build_rate_limiter(
+        Settings(
+            _env_file=None,
+            env="local",
+            rate_limit_backend="memory",
+            rate_limit_redis_url="",
+        )
+    )
 
     assert isinstance(limiter, InMemoryRateLimiter)
 
@@ -111,7 +118,12 @@ def test_rate_limit_backend_accepts_redis_with_url() -> None:
 
 def test_redis_backend_without_url_fails_startup_check() -> None:
     """启用 redis 却不给地址必须 fail-closed，否则会误以为已有全局配额。"""
-    settings = Settings(env="local", rate_limit_backend="redis")
+    settings = Settings(
+        _env_file=None,
+        env="local",
+        rate_limit_backend="redis",
+        rate_limit_redis_url="",
+    )
 
     with pytest.raises(RuntimeError) as excinfo:
         settings.validate_runtime_security()

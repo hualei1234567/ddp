@@ -58,6 +58,20 @@ const jsonDefinition: LabelDefinition = {
   quality_rules: [],
 };
 
+const outcomeDefinition: LabelDefinition = {
+  label_key: "outcome_span",
+  label_type: "OUTCOME_SPAN",
+  required: false,
+  level: "SEMANTIC_TASK",
+  visibility: "ANNOTATOR",
+  description: null,
+  value_spec: {
+    outcome_values: ["SUCCESS", "FAILURE"],
+    error_categories: ["manipulation"],
+  },
+  quality_rules: [],
+};
+
 describe("标注表单完整性校验", () => {
   it("必填 ENUM 缺失报错，合法枚举通过", () => {
     expect(validateLabelValue(actionDefinition, "").status).toBe("error");
@@ -65,14 +79,16 @@ describe("标注表单完整性校验", () => {
       status: "valid",
       value: "PICK",
     });
-    expect(validateLabelValue(actionDefinition, "UNKNOWN").status).toBe("error");
+    expect(validateLabelValue(actionDefinition, "UNKNOWN").status).toBe(
+      "error",
+    );
   });
 
   it("可选标签为空时跳过", () => {
     expect(validateLabelValue(confidenceDefinition, "").status).toBe("skip");
-    expect(validateLabelValue(segmentDefinition, { start: "", end: "" }).status).toBe(
-      "skip",
-    );
+    expect(
+      validateLabelValue(segmentDefinition, { start: "", end: "" }).status,
+    ).toBe("skip");
   });
 
   it("NUMBER 校验有限数与 min/max", () => {
@@ -80,18 +96,24 @@ describe("标注表单完整性校验", () => {
       status: "valid",
       value: 0.5,
     });
-    expect(validateLabelValue(confidenceDefinition, "abc").status).toBe("error");
-    expect(validateLabelValue(confidenceDefinition, "1.2").status).toBe("error");
-    expect(validateLabelValue(confidenceDefinition, "-0.1").status).toBe("error");
+    expect(validateLabelValue(confidenceDefinition, "abc").status).toBe(
+      "error",
+    );
+    expect(validateLabelValue(confidenceDefinition, "1.2").status).toBe(
+      "error",
+    );
+    expect(validateLabelValue(confidenceDefinition, "-0.1").status).toBe(
+      "error",
+    );
   });
 
   it("MULTI_ENUM 非空、无重复、必须在枚举内", () => {
     expect(validateLabelValue(multiEnumDefinition, [])).toEqual({
       status: "skip",
     });
-    expect(validateLabelValue(multiEnumDefinition, ["CUP", "PLATE"]).status).toBe(
-      "valid",
-    );
+    expect(
+      validateLabelValue(multiEnumDefinition, ["CUP", "PLATE"]).status,
+    ).toBe("valid");
     expect(validateLabelValue(multiEnumDefinition, ["CUP", "CUP"]).status).toBe(
       "error",
     );
@@ -128,19 +150,57 @@ describe("标注表单完整性校验", () => {
       },
     });
     expect(
-      validateLabelValue(segmentDefinition, { start: "2000", end: "1000" }).status,
+      validateLabelValue(segmentDefinition, { start: "2000", end: "1000" })
+        .status,
     ).toBe("error");
     expect(
-      validateLabelValue(segmentDefinition, { start: "1000", end: "1000" }).status,
+      validateLabelValue(segmentDefinition, { start: "1000", end: "1000" })
+        .status,
     ).toBe("error");
     expect(
-      validateLabelValue(segmentDefinition, { start: "1.5", end: "2000" }).status,
+      validateLabelValue(segmentDefinition, { start: "1.5", end: "2000" })
+        .status,
     ).toBe("error");
   });
 
   it("JSON 必须是合法 JSON", () => {
     expect(validateLabelValue(jsonDefinition, '{"a":1}').status).toBe("valid");
     expect(validateLabelValue(jsonDefinition, "{a:1}").status).toBe("error");
+  });
+
+  it("OUTCOME_SPAN 与服务端一致要求失败结果提供 error_category", () => {
+    expect(
+      validateLabelValue(
+        outcomeDefinition,
+        JSON.stringify({
+          start_time_ns: 100,
+          end_time_ns: 200,
+          outcome: "SUCCESS",
+        }),
+      ).status,
+    ).toBe("valid");
+    expect(
+      validateLabelValue(
+        outcomeDefinition,
+        JSON.stringify({
+          start_time_ns: 100,
+          end_time_ns: 200,
+          outcome: "FAILURE",
+          error_detail: "抓空",
+        }),
+      ).status,
+    ).toBe("error");
+    expect(
+      validateLabelValue(
+        outcomeDefinition,
+        JSON.stringify({
+          start_time_ns: 100,
+          end_time_ns: 200,
+          outcome: "FAILURE",
+          error_category: "manipulation",
+        }),
+      ).status,
+    ).toBe("valid");
   });
 
   it("生成提交记录时只写入有效标签，并标记 HUMAN/CONFIRMED", () => {
@@ -183,7 +243,9 @@ describe("标注表单完整性校验", () => {
     const built = buildSubmissionRecords(
       annotationSchemaFixture,
       [{ episodeId: "ep-1", episodeVersion: 1 }],
-      { "ep-1": { action: "", confidence: "", segment: { start: "", end: "" } } },
+      {
+        "ep-1": { action: "", confidence: "", segment: { start: "", end: "" } },
+      },
     );
     expect(built.records).toHaveLength(0);
     expect(built.issues[0]?.field).toBe("ep-1.action");
@@ -192,6 +254,8 @@ describe("标注表单完整性校验", () => {
   it("没有可选 Episode 时给出记录级错误", () => {
     const built = buildSubmissionRecords(annotationSchemaFixture, [], {});
     expect(built.records).toHaveLength(0);
-    expect(built.issues.some((issue) => issue.field === "__record__")).toBe(true);
+    expect(built.issues.some((issue) => issue.field === "__record__")).toBe(
+      true,
+    );
   });
 });

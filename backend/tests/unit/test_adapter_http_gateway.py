@@ -38,6 +38,8 @@ def _settings(**overrides: object) -> Settings:
     """测试用的最小配置；``_env_file=None`` 避免读到开发机上的 .env。"""
     values: dict[str, Any] = {
         "env": "local",
+        "training_adapter_allow_private": False,
+        "model_adapter_allow_private": False,
         "training_adapter_capabilities": {"mock": ["submit", "status", "cancel"]},
         "model_adapter_capabilities": {"mock": ["evaluate", "inference"]},
     }

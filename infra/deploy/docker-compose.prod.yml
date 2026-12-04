@@ -5,8 +5,9 @@
 # 设计要点：
 # 1. 隐藏 postgres (55432) 与 redis (6379) 公网端口，仅 api (:8000) 与 minio (:9000) 绑定宿主机 127.0.0.1 供 Nginx 反代；
 # 2. 覆盖主 docker-compose.yml 中写死的 ddp:ddp 默认口令；
-# 3. 修复 DIAG-01：api 容器的 DDP_S3_ENDPOINT 指向公网 HTTPS https://s3.ddp.online（确保浏览器预签名 PUT/GET Host 签名一致），
-#    10 个后台 Worker 继续走容器内网 http://minio:9000 高速流式读写，零公网回环开销。
+# 3. API/Worker 分离对象存储端点：API/Worker 内部读写走 http://minio:9000，
+#    API 只用 DDP_S3_PUBLIC_ENDPOINT 生成浏览器可达的预签名 URL；后台 Worker
+#    继续走内网高速流式读写，避免把 localhost/minio 地址泄漏给浏览器。
 
 services:
   postgres:
@@ -32,7 +33,8 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       DDP_DATABASE_URL: postgresql+psycopg://${DDP_DB_USER}:${DDP_DB_PASSWORD}@postgres:5432/${DDP_DB_NAME:-ddp}
-      DDP_S3_ENDPOINT: ${DDP_S3_PUBLIC_ENDPOINT:-https://s3.ddp.online}
+      DDP_S3_ENDPOINT: http://minio:9000
+      DDP_S3_PUBLIC_ENDPOINT: ${DDP_S3_PUBLIC_ENDPOINT:-https://s3.ddp.online}
       DDP_RATE_LIMIT_REDIS_URL: redis://redis:6379/0
     restart: unless-stopped
 

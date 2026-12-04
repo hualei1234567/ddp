@@ -16,8 +16,16 @@ import {
   type BuiltRecords,
 } from "../services/annotationValidation";
 import type { AnnotationFeedback } from "../services/annotationPresentation";
-import type { AnnotationSchema, AnnotationSubmission, DataSource } from "../types/annotation";
+import type {
+  AnnotationSchema,
+  AnnotationSubmission,
+  DataSource,
+} from "../types/annotation";
 import { loadLatestAssignmentSubmission } from "../services/annotationWorkbench";
+import {
+  mergeTimelineSegmentsIntoValues,
+  type TimelineSegmentsByEpisode,
+} from "../services/multiTrackTimeline";
 
 /**
  * 工作台级别的冲突恢复编排（FR-019）。
@@ -39,9 +47,15 @@ export interface WorkbenchConflictDeps {
   assignmentIdForCreate: string;
   dataSource: DataSource;
   schema: AnnotationSchema | null;
-  episodes: { episode_id: string; episode_version: number }[];
+  episodes: {
+    episode_id: string;
+    episode_version: number;
+    start_time_ns: string;
+  }[];
   /** 当前表单值（每次调用读最新）。 */
   readValues: () => Record<string, EpisodeFormValues>;
+  /** 当前多轨片段（每次调用读最新），与表单共用同一提交构建器。 */
+  readTimelineSegments?: () => TimelineSegmentsByEpisode;
   /** 合并结果回填。 */
   applyValues: (values: Record<string, EpisodeFormValues>) => void;
   /** 服务端当前最新提交（来自工作台缓存，可能已过期，仅作初值）。 */
@@ -81,23 +95,38 @@ export interface WorkbenchConflictFlow {
 function buildRecords(
   deps: Pick<WorkbenchConflictDeps, "schema" | "episodes">,
   values: Record<string, EpisodeFormValues>,
+  timelineSegmentsByEpisode: TimelineSegmentsByEpisode,
 ): BuiltRecords {
   if (deps.schema === null) {
     return { records: [], issues: [] };
   }
-  return buildSubmissionRecords(
-    {
-      ...deps.schema,
-      labels: deps.schema.labels.filter(
-        (label) => label.visibility === "ANNOTATOR",
-      ),
-    },
+  const visibleSchema = {
+    ...deps.schema,
+    labels: deps.schema.labels.filter(
+      (label) => label.visibility === "ANNOTATOR",
+    ),
+  };
+  const timeline = mergeTimelineSegmentsIntoValues(
+    visibleSchema,
+    deps.episodes.map((episode) => ({
+      episode_id: episode.episode_id,
+      start_time_ns: episode.start_time_ns,
+    })),
+    values,
+    timelineSegmentsByEpisode,
+  );
+  const built = buildSubmissionRecords(
+    visibleSchema,
     deps.episodes.map((episode) => ({
       episodeId: episode.episode_id,
       episodeVersion: episode.episode_version,
     })),
-    values,
+    timeline.values,
   );
+  return {
+    records: built.records,
+    issues: [...timeline.issues, ...built.issues],
+  };
 }
 
 export function useWorkbenchConflictFlow(
@@ -116,6 +145,7 @@ export function useWorkbenchConflictFlow(
     setBusyAction,
     readValues,
     applyValues,
+    readTimelineSegments,
     schema,
     episodes,
   } = deps;
@@ -196,7 +226,11 @@ export function useWorkbenchConflictFlow(
   const applyMerged = useCallback(
     async (merged: Record<string, EpisodeFormValues>): Promise<void> => {
       const plan = resubmitPlan ?? planConflictResubmission(latestSubmission);
-      const built = buildRecords({ schema, episodes }, merged);
+      const built = buildRecords(
+        { schema, episodes },
+        merged,
+        readTimelineSegments?.() ?? {},
+      );
       if (plan.kind === "blocked") {
         // 状态机不允许时任何请求都会 409：只回填并如实说明，不发请求。
         recovery.commitMerge();
@@ -272,6 +306,7 @@ export function useWorkbenchConflictFlow(
       episodes,
       latestSubmission,
       projectId,
+      readTimelineSegments,
       recovery,
       reload,
       resetDraft,

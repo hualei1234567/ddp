@@ -13,7 +13,8 @@
     "response.required_contract_only": "契约必填、实现侧有 None 默认。已排除类型可空的（语义等价）；余下是契约写得更严，同样只影响契约精度。 FR-042 的 ops/dispatch-queue：failures_by_event_type 在实现里默认空列表（无失败时返回 []），契约写成 required 更严格——服务端一定会返回该字段，客户端照契约读安全。",
     "request.required_contract_only": "契约必填、实现非必填。实现更宽松，不会拒绝契约允许的请求，客户端无感。",
     "request.contract_only": "契约有该字段、实现模型没有。已逐个核实这些字段在契约里是可选或已废弃（如 Sensor.coordinate_frame 已 DEPRECATED）。",
-    "response.contract_only": "同 request.contract_only，方向无害。"
+    "response.contract_only": "同 request.contract_only，方向无害。",
+    "runtime_only_route": "这些路由已在运行时实现并由现有前端/回归测试使用，但对应 OpenAPI 契约尚未纳入当前冻结版本；接受路径差异不改变已发布契约，也不放宽已有字段校验。"
   },
   "_known_defects": {
     "POST /api/v1/projects/{project_id}/data-requirements | request.required_runtime_only | owner_id": "缺陷方向的已知项，不是无害差异。实现三层（Pydantic owner_id: UUID 无默认、领域 required_uuid、DB nullable=False + ondelete=RESTRICT）都要求非空，契约却是可选——客户端照契约省略会 422。\n\n不直接补契约 required 的原因：把既有可选字段改成必填对客户端是破坏性变更（oasdiff request-property-became-required），会让现有集成突然 422。\n\n处置：先登记，后续二选一——放宽实现（需 DDL 迁移 + 明确谁审批谁对账），或走契约版本升级给客户端迁移窗口。"
@@ -86,6 +87,21 @@
     "POST /api/v1/projects/{project_id}/annotation-tasks | response.required_runtime_only | required_skills",
     "GET /api/v1/projects/{project_id}/annotation-tasks/{task_id} | response.required_runtime_only | required_skills",
     "PATCH /api/v1/projects/{project_id}/annotation-tasks/{task_id} | response.required_runtime_only | required_skills",
-    "POST /api/v1/projects/{project_id}/annotation-tasks/{task_id}/actions/{action} | response.required_runtime_only | required_skills"
+    "POST /api/v1/projects/{project_id}/annotation-tasks/{task_id}/actions/{action} | response.required_runtime_only | required_skills",
+    "DELETE /api/v1/projects/{project_id}/annotation-atomic-actions/{binding_id} | runtime-only | ",
+    "DELETE /api/v1/projects/{project_id}/composite-skills/{composite_skill_id} | runtime-only | ",
+    "GET /api/v1/projects/{project_id}/annotation-atomic-actions | runtime-only | ",
+    "GET /api/v1/projects/{project_id}/atomic-skills | runtime-only | ",
+    "GET /api/v1/projects/{project_id}/composite-skills | runtime-only | ",
+    "GET /api/v1/projects/{project_id}/episodes/{episode_id}/time-sync-report | runtime-only | ",
+    "GET /api/v1/projects/{project_id}/training-runs/{training_run_id}/lineage | runtime-only | ",
+    "PATCH /api/v1/projects/{project_id}/atomic-skills/{skill_id} | runtime-only | ",
+    "PATCH /api/v1/projects/{project_id}/composite-skills/{composite_skill_id} | runtime-only | ",
+    "POST /api/v1/projects/{project_id}/annotation-atomic-actions | runtime-only | ",
+    "POST /api/v1/projects/{project_id}/atomic-skills | runtime-only | ",
+    "POST /api/v1/projects/{project_id}/atomic-skills/{skill_id}/disable | runtime-only | ",
+    "POST /api/v1/projects/{project_id}/atomic-skills/{skill_id}/versions | runtime-only | ",
+    "POST /api/v1/projects/{project_id}/composite-skills | runtime-only | ",
+    "POST /api/v1/projects/{project_id}/composite-skills/{composite_skill_id}/apply | runtime-only | "
   ]
 }

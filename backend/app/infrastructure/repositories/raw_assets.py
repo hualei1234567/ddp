@@ -28,6 +28,7 @@ from app.domain.ingestion.errors import (
     VersionConflictError,
 )
 from app.domain.ingestion.models import RawAsset, RawAssetLink
+from app.infrastructure.db.models.episodes import EpisodeRawAssetModel
 from app.infrastructure.db.models.ingestion import RawAssetLinkModel, RawAssetModel
 from app.infrastructure.repositories._collection_sql import as_utc
 
@@ -198,6 +199,26 @@ class SqlRawAssetRepository:
         if after_id is not None:
             statement = statement.where(RawAssetModel.id > after_id)
         statement = statement.order_by(RawAssetModel.id).limit(limit)
+        return [self._from_row(row) for row in self._session.scalars(statement)]
+
+    def list_for_episode(self, scope: ProjectScope, episode_id: UUID) -> list[RawAsset]:
+        statement = (
+            select(RawAssetModel)
+            .join(
+                EpisodeRawAssetModel,
+                (EpisodeRawAssetModel.project_id == RawAssetModel.project_id)
+                & (EpisodeRawAssetModel.asset_id == RawAssetModel.id),
+            )
+            .where(
+                EpisodeRawAssetModel.project_id == scope.project_id,
+                EpisodeRawAssetModel.episode_id == episode_id,
+                RawAssetModel.status.in_(
+                    {RawAssetStatus.VALID.value, RawAssetStatus.ARCHIVED.value}
+                ),
+                RawAssetModel.content_type.like("video/%"),
+            )
+            .order_by(EpisodeRawAssetModel.role, RawAssetModel.id)
+        )
         return [self._from_row(row) for row in self._session.scalars(statement)]
 
     def list_source_types(

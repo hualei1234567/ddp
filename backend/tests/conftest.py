@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,15 @@ if _DATA_PLATFORM.is_dir() and str(_DATA_PLATFORM) not in sys.path:
     sys.path.insert(0, str(_DATA_PLATFORM))
 # 本地 Header 认证默认关闭；需要它的用例在自己的 Settings 中显式开启。
 os.environ.pop("DDP_LOCAL_HEADER_AUTH", None)
+
+
+if sys.version_info >= (3, 12):
+    # Python 3.12 废弃 sqlite3 的默认 datetime 适配器；测试仍需覆盖
+    # 直接执行 SQL 的 SQLite 种子，因此注册等价的显式 ISO 适配器。
+    def _adapt_datetime(value: datetime) -> str:
+        return value.isoformat(" ")
+
+    sqlite3.register_adapter(datetime, _adapt_datetime)
 
 
 @pytest.fixture(autouse=True)

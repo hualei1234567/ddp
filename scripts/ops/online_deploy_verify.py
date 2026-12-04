@@ -414,13 +414,24 @@ def verify_compose_prod(compose_path: Path) -> list[CheckResult]:
 
     api_env = _svc_env(services.get("api") or {})
     api_s3 = api_env.get("DDP_S3_ENDPOINT", "")
+    api_public_s3 = api_env.get("DDP_S3_PUBLIC_ENDPOINT", "")
     api_db = api_env.get("DDP_DATABASE_URL", "")
     out.append(
         _res(
+            "compose.api_internal_s3_endpoint",
+            api_s3 == "http://minio:9000",
+            f"api 内部 S3={api_s3}",
+            "api DDP_S3_ENDPOINT 须指向容器内 minio:9000",
+            "compose",
+        )
+    )
+    out.append(
+        _res(
             "compose.api_public_s3_endpoint",
-            "https://" in api_s3,
-            f"api S3={api_s3}",
-            "api DDP_S3_ENDPOINT 须指向公网 HTTPS",
+            api_public_s3.startswith("https://")
+            or api_public_s3.startswith("${DDP_S3_PUBLIC_ENDPOINT:-https://"),
+            f"api 公网 S3={api_public_s3}",
+            "api DDP_S3_PUBLIC_ENDPOINT 须指向公网 HTTPS",
             "compose",
         )
     )

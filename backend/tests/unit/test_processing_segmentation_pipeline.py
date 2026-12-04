@@ -360,8 +360,12 @@ def test_second_run_reports_existing_episode_without_duplicating(
 
             assert outcome.status == PipelineOutcomeStatus.SUCCEEDED.value
             summary = _segmentation_step(use_cases, scope, run.run_id).log_summary or ""
-            assert f"新建 {expected_new} 个" in summary
-            assert f"已存在 {expected_existing} 个" in summary
+            if expected_new:
+                assert f"新建 {expected_new} 个" in summary
+                assert f"已存在 {expected_existing} 个" in summary
+            else:
+                assert "可追溯 1 个" in summary
+                assert "未执行重新切片" in summary
         finally:
             session.close()
 

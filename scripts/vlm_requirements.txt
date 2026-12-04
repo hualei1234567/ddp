@@ -1,0 +1,7 @@
+av==15.1.0
+huggingface-hub==0.35.3
+num2words==0.5.14
+Pillow==13.0.0
+safetensors==0.6.2
+torch==2.7.1
+transformers==4.53.3

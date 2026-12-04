@@ -19,6 +19,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { AtomicSkill, CompositeSkill } from "../../services/atomicSkills";
 import { formatPlaybackClock } from "../../services/media";
 import {
+  getTrackFrameRange,
   TRACK_LANE_DEFS,
   validateTrackOverlap,
   type TrackKey,
@@ -60,12 +61,15 @@ export default function MultiTrackTimelineEditor({
   onDeleteSegment,
 }: Props) {
   const [dragTrack, setDragTrack] = useState<TrackKey | null>(null);
+  const [draggingPlayhead, setDraggingPlayhead] = useState(false);
   const [anchorRatio, setAnchorRatio] = useState<number | null>(null);
   const [cursorRatio, setCursorRatio] = useState<number | null>(null);
   const [overlapError, setOverlapError] = useState<string | null>(null);
   const [pendingDraft, setPendingDraft] = useState<PendingDraft | null>(null);
   const [form] = Form.useForm();
-  const trackRefs = useRef<Partial<Record<TrackKey, HTMLDivElement | null>>>({});
+  const trackRefs = useRef<Partial<Record<TrackKey, HTMLDivElement | null>>>(
+    {},
+  );
 
   const visibleLanes = useMemo(() => {
     const set = new Set(visibleTracks);
@@ -83,7 +87,42 @@ export default function MultiTrackTimelineEditor({
     [],
   );
 
-  const handleTrackPointerDown = (track: TrackKey, e: ReactPointerEvent<HTMLDivElement>) => {
+  const handlePlayheadPointerDown = (
+    track: TrackKey,
+    e: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const ratio = ratioFromPointer(track, e.clientX);
+    if (ratio === null) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDraggingPlayhead(true);
+    onSeek(Number((ratio * durationSeconds).toFixed(3)));
+  };
+
+  const handlePlayheadPointerMove = (
+    track: TrackKey,
+    e: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (!draggingPlayhead) return;
+    e.stopPropagation();
+    const ratio = ratioFromPointer(track, e.clientX);
+    if (ratio === null) return;
+    onSeek(Number((ratio * durationSeconds).toFixed(3)));
+  };
+
+  const handlePlayheadPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    setDraggingPlayhead(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const handleTrackPointerDown = (
+    track: TrackKey,
+    e: ReactPointerEvent<HTMLDivElement>,
+  ) => {
     if (e.button !== 0) return;
     const ratio = ratioFromPointer(track, e.clientX);
     if (ratio === null) return;
@@ -95,7 +134,10 @@ export default function MultiTrackTimelineEditor({
     onSeek(Number((ratio * durationSeconds).toFixed(3)));
   };
 
-  const handleTrackPointerMove = (track: TrackKey, e: ReactPointerEvent<HTMLDivElement>) => {
+  const handleTrackPointerMove = (
+    track: TrackKey,
+    e: ReactPointerEvent<HTMLDivElement>,
+  ) => {
     if (dragTrack !== track || anchorRatio === null) return;
     const ratio = ratioFromPointer(track, e.clientX);
     if (ratio === null) return;
@@ -112,17 +154,26 @@ export default function MultiTrackTimelineEditor({
     }
     const r1 = Math.min(anchorRatio, cursorRatio);
     const r2 = Math.max(anchorRatio, cursorRatio);
-    const startSec = Number((r1 * durationSeconds).toFixed(2));
-    const endSec = Number((r2 * durationSeconds).toFixed(2));
+    const startSec = Number((r1 * durationSeconds).toFixed(4));
+    const endSec = Number((r2 * durationSeconds).toFixed(4));
+    const startFrame = Math.round(startSec * fps);
+    const endFrame = Math.round(endSec * fps);
 
     setDragTrack(null);
     setAnchorRatio(null);
     setCursorRatio(null);
 
     // 单击仅定位播放头，拖拽超过 0.12s 才弹出区间标注框
-    if (endSec - startSec < 0.12) return;
+    if (endFrame <= startFrame) return;
 
-    const err = validateTrackOverlap(track, startSec, endSec, segments);
+    const err = validateTrackOverlap(
+      track,
+      startFrame,
+      endFrame,
+      segments,
+      undefined,
+      fps,
+    );
     if (err) {
       setOverlapError(err);
       message.error(err);
@@ -133,8 +184,8 @@ export default function MultiTrackTimelineEditor({
     setPendingDraft({ track, startSeconds: startSec, endSeconds: endSec });
     form.resetFields();
     form.setFieldsValue({
-      startFrame: Math.round(startSec * fps),
-      endFrame: Math.round(endSec * fps),
+      startFrame,
+      endFrame,
       skillType: track === "L2" ? "composite" : "atomic",
       label:
         track === "l2_success"
@@ -150,17 +201,18 @@ export default function MultiTrackTimelineEditor({
   };
 
   const openEditSegment = (seg: TrackSegmentItem) => {
+    const frameRange = getTrackFrameRange(seg, fps);
     setOverlapError(null);
     setPendingDraft({
       editingId: seg.id,
       track: seg.track,
-      startSeconds: seg.startSeconds,
-      endSeconds: seg.endSeconds,
+      startSeconds: frameRange.startFrame / fps,
+      endSeconds: frameRange.endFrame / fps,
     });
     form.resetFields();
     form.setFieldsValue({
-      startFrame: Math.round(seg.startSeconds * fps),
-      endFrame: Math.round(seg.endSeconds * fps),
+      startFrame: frameRange.startFrame,
+      endFrame: frameRange.endFrame,
       label: seg.label,
       skillType: seg.skillType ?? (seg.track === "L2" ? "composite" : "atomic"),
       skillId: seg.skillId,
@@ -174,19 +226,23 @@ export default function MultiTrackTimelineEditor({
       const values = await form.validateFields();
       const totalF = Math.max(1, Math.round(durationSeconds * fps));
       const sf = Math.max(0, Math.min(totalF, Number(values.startFrame ?? 0)));
-      const ef = Math.max(0, Math.min(totalF, Number(values.endFrame ?? totalF)));
+      const ef = Math.max(
+        0,
+        Math.min(totalF, Number(values.endFrame ?? totalF)),
+      );
       if (ef <= sf) {
         message.error("结束帧必须大于起始帧");
         return;
       }
-      const startSec = Number((sf / fps).toFixed(2));
-      const endSec = Number((ef / fps).toFixed(2));
+      const startSec = Number((sf / fps).toFixed(4));
+      const endSec = Number((ef / fps).toFixed(4));
       const err = validateTrackOverlap(
         pendingDraft.track,
-        startSec,
-        endSec,
+        sf,
+        ef,
         segments,
         pendingDraft.editingId,
+        fps,
       );
       if (err) {
         message.error(err);
@@ -198,15 +254,22 @@ export default function MultiTrackTimelineEditor({
       if (skillId && skillType === "atomic") {
         skillName = atomicSkills.find((s) => s.skill_id === skillId)?.name;
       } else if (skillId && skillType === "composite") {
-        skillName = compositeSkills.find((c) => c.composite_skill_id === skillId)?.name;
+        skillName = compositeSkills.find(
+          (c) => c.composite_skill_id === skillId,
+        )?.name;
       }
-      const finalLabel = (values.label as string | undefined)?.trim() || skillName || "未命名动作";
+      const finalLabel =
+        (values.label as string | undefined)?.trim() ||
+        skillName ||
+        "未命名动作";
       const nextItem: TrackSegmentItem = {
         id: pendingDraft.editingId ?? `seg-${pendingDraft.track}-${Date.now()}`,
         track: pendingDraft.track,
         label: finalLabel,
         startSeconds: startSec,
         endSeconds: endSec,
+        startFrame: sf,
+        endFrame: ef,
         skillType: skillId ? skillType : undefined,
         skillId,
         skillName,
@@ -226,21 +289,32 @@ export default function MultiTrackTimelineEditor({
   };
 
   const playheadPct =
-    durationSeconds > 0 ? Math.min(Math.max(playheadSeconds / durationSeconds, 0), 1) * 100 : 0;
+    durationSeconds > 0
+      ? Math.min(Math.max(playheadSeconds / durationSeconds, 0), 1) * 100
+      : 0;
 
   // 顶部时间刻度（6 等分）
   const ticks = useMemo(() => {
     const count = 6;
     return Array.from({ length: count + 1 }, (_, i) => {
       const sec = (durationSeconds * i) / count;
-      return { pct: (i / count) * 100, label: formatPlaybackClock(sec), frame: Math.round(sec * fps) };
+      return {
+        pct: (i / count) * 100,
+        label: formatPlaybackClock(sec),
+        frame: Math.round(sec * fps),
+      };
     });
   }, [durationSeconds, fps]);
 
   const draftLaneLabel =
-    TRACK_LANE_DEFS.find((d) => d.key === pendingDraft?.track)?.label ?? pendingDraft?.track ?? "";
+    TRACK_LANE_DEFS.find((d) => d.key === pendingDraft?.track)?.label ??
+    pendingDraft?.track ??
+    "";
 
-  const watchedSkillType = Form.useWatch("skillType", form) as "atomic" | "composite" | undefined;
+  const watchedSkillType = Form.useWatch("skillType", form) as
+    | "atomic"
+    | "composite"
+    | undefined;
 
   return (
     <div style={{ width: "100%" }}>
@@ -257,17 +331,37 @@ export default function MultiTrackTimelineEditor({
 
       {/* 刻度尺头 */}
       <div style={{ display: "flex", alignItems: "center", marginBottom: 4 }}>
-        <div style={{ width: 132, flexShrink: 0, fontSize: 11, color: "#64748b", paddingLeft: 4 }}>
+        <div
+          style={{
+            width: 132,
+            flexShrink: 0,
+            fontSize: 11,
+            color: "#64748b",
+            paddingLeft: 4,
+          }}
+        >
           轨道 / 时间刻度
         </div>
-        <div style={{ flex: 1, position: "relative", height: 20, borderBottom: "1px solid #cbd5e1" }}>
+        <div
+          style={{
+            flex: 1,
+            position: "relative",
+            height: 20,
+            borderBottom: "1px solid #cbd5e1",
+          }}
+        >
           {ticks.map((t) => (
             <div
               key={t.pct}
               style={{
                 position: "absolute",
                 left: `${t.pct}%`,
-                transform: t.pct === 100 ? "translateX(-100%)" : t.pct === 0 ? "none" : "translateX(-50%)",
+                transform:
+                  t.pct === 100
+                    ? "translateX(-100%)"
+                    : t.pct === 0
+                      ? "none"
+                      : "translateX(-50%)",
                 fontSize: 10,
                 color: "#64748b",
                 whiteSpace: "nowrap",
@@ -294,9 +388,16 @@ export default function MultiTrackTimelineEditor({
       >
         {visibleLanes.map((lane) => {
           const laneSegments = segments.filter((s) => s.track === lane.key);
-          const isDraggingThis = dragTrack === lane.key && anchorRatio !== null && cursorRatio !== null;
-          const previewLeft = isDraggingThis ? Math.min(anchorRatio, cursorRatio) * 100 : 0;
-          const previewWidth = isDraggingThis ? Math.abs(cursorRatio - anchorRatio) * 100 : 0;
+          const isDraggingThis =
+            dragTrack === lane.key &&
+            anchorRatio !== null &&
+            cursorRatio !== null;
+          const previewLeft = isDraggingThis
+            ? Math.min(anchorRatio, cursorRatio) * 100
+            : 0;
+          const previewWidth = isDraggingThis
+            ? Math.abs(cursorRatio - anchorRatio) * 100
+            : 0;
 
           return (
             <div
@@ -305,7 +406,10 @@ export default function MultiTrackTimelineEditor({
               style={{ display: "flex", alignItems: "center", gap: 8 }}
             >
               <div style={{ width: 124, flexShrink: 0 }}>
-                <Tag color={lane.badgeColor} style={{ margin: 0, width: "100%", textAlign: "center" }}>
+                <Tag
+                  color={lane.badgeColor}
+                  style={{ margin: 0, width: "100%", textAlign: "center" }}
+                >
                   {lane.label}
                 </Tag>
               </div>
@@ -322,7 +426,9 @@ export default function MultiTrackTimelineEditor({
                   height: 36,
                   borderRadius: 6,
                   background: "#f1f5f9",
-                  border: isDraggingThis ? `1px dashed ${lane.accent}` : "1px solid #e2e8f0",
+                  border: isDraggingThis
+                    ? `1px dashed ${lane.accent}`
+                    : "1px solid #e2e8f0",
                   cursor: "crosshair",
                   userSelect: "none",
                   overflow: "hidden",
@@ -350,11 +456,13 @@ export default function MultiTrackTimelineEditor({
                 {laneSegments.map((seg) => {
                   const leftPct = (seg.startSeconds / durationSeconds) * 100;
                   const widthPct = Math.max(
-                    ((seg.endSeconds - seg.startSeconds) / durationSeconds) * 100,
+                    ((seg.endSeconds - seg.startSeconds) / durationSeconds) *
+                      100,
                     2.5,
                   );
-                  const f1 = Math.round(seg.startSeconds * fps);
-                  const f2 = Math.round(seg.endSeconds * fps);
+                  const frameRange = getTrackFrameRange(seg, fps);
+                  const f1 = frameRange.startFrame;
+                  const f2 = frameRange.endFrame;
                   return (
                     <Tooltip
                       key={seg.id}
@@ -389,9 +497,16 @@ export default function MultiTrackTimelineEditor({
                           zIndex: 3,
                         }}
                       >
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <span
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
                           {seg.label} [F{f1}~F{f2}]
-                          {seg.skillName && seg.skillName !== seg.label ? ` · ${seg.skillName}` : ""}
+                          {seg.skillName && seg.skillName !== seg.label
+                            ? ` · ${seg.skillName}`
+                            : ""}
                         </span>
                         <Space size={2} style={{ flexShrink: 0 }}>
                           <Button
@@ -403,7 +518,12 @@ export default function MultiTrackTimelineEditor({
                               e.stopPropagation();
                               openEditSegment(seg);
                             }}
-                            style={{ width: 16, height: 16, minWidth: 16, padding: 0 }}
+                            style={{
+                              width: 16,
+                              height: 16,
+                              minWidth: 16,
+                              padding: 0,
+                            }}
                           />
                           <Button
                             type="text"
@@ -414,7 +534,12 @@ export default function MultiTrackTimelineEditor({
                               e.stopPropagation();
                               onDeleteSegment(seg.id);
                             }}
-                            style={{ width: 16, height: 16, minWidth: 16, padding: 0 }}
+                            style={{
+                              width: 16,
+                              height: 16,
+                              minWidth: 16,
+                              padding: 0,
+                            }}
                           />
                         </Space>
                       </div>
@@ -422,27 +547,54 @@ export default function MultiTrackTimelineEditor({
                   );
                 })}
 
-                {/* 贯穿全轨道的同步红色播放头 */}
+                {/* 独立播放头：拖动只定位播放位置，不创建区间。 */}
                 <div
+                  role="slider"
+                  aria-label="轨道播放头"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(durationSeconds * fps)}
+                  aria-valuenow={Math.round(playheadSeconds * fps)}
+                  onPointerDown={(e) => handlePlayheadPointerDown(lane.key, e)}
+                  onPointerMove={(e) => handlePlayheadPointerMove(lane.key, e)}
+                  onPointerUp={handlePlayheadPointerUp}
+                  onPointerCancel={handlePlayheadPointerUp}
                   style={{
                     position: "absolute",
-                    top: 0,
-                    bottom: 0,
+                    top: -2,
+                    bottom: -2,
                     left: `${playheadPct}%`,
-                    width: 2,
-                    background: "#ef4444",
-                    pointerEvents: "none",
-                    zIndex: 4,
+                    width: 12,
+                    transform: "translateX(-6px)",
+                    cursor: draggingPlayhead ? "grabbing" : "ew-resize",
+                    zIndex: 5,
+                    touchAction: "none",
                   }}
-                />
+                >
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      bottom: 0,
+                      left: 5,
+                      width: 2,
+                      background: "#ef4444",
+                      boxShadow: "0 0 0 1px rgba(255,255,255,0.65)",
+                      pointerEvents: "none",
+                    }}
+                  />
+                </div>
               </div>
             </div>
           );
         })}
       </div>
 
-      <Typography.Text type="secondary" style={{ display: "block", marginTop: 6, fontSize: 12 }}>
-        操作提示：在任意一条轨道上按住鼠标左键拖拽即可框选帧区间并命名/绑定原子或组合技能（拖动时上方画面实时跟随）；L2、L3 及对应成功/失败帧轨道自动强制防重叠校验。
+      <Typography.Text
+        type="secondary"
+        style={{ display: "block", marginTop: 6, fontSize: 12 }}
+      >
+        操作提示：在任意一条轨道上按住鼠标左键拖拽即可框选帧区间并命名/绑定原子或组合技能（拖动时上方画面实时跟随）；L2、L3
+        及对应成功/失败帧轨道自动强制防重叠校验。
       </Typography.Text>
 
       {/* 鼠标拖选/编辑区间弹窗（支持命名、微调起止帧、关联原子/组合技能） */}
@@ -462,7 +614,11 @@ export default function MultiTrackTimelineEditor({
               rules={[{ required: true, message: "请输入起始帧" }]}
               style={{ flex: 1 }}
             >
-              <InputNumber min={0} max={Math.round(durationSeconds * fps)} style={{ width: "100%" }} />
+              <InputNumber
+                min={0}
+                max={Math.round(durationSeconds * fps)}
+                style={{ width: "100%" }}
+              />
             </Form.Item>
             <Form.Item
               name="endFrame"
@@ -470,21 +626,33 @@ export default function MultiTrackTimelineEditor({
               rules={[{ required: true, message: "请输入结束帧" }]}
               style={{ flex: 1 }}
             >
-              <InputNumber min={1} max={Math.round(durationSeconds * fps)} style={{ width: "100%" }} />
+              <InputNumber
+                min={1}
+                max={Math.round(durationSeconds * fps)}
+                style={{ width: "100%" }}
+              />
             </Form.Item>
           </Space>
           <Form.Item
             name="label"
             label="动作名称"
-            rules={[{ required: true, message: "请输入动作名称或选择下方技能" }]}
+            rules={[
+              { required: true, message: "请输入动作名称或选择下方技能" },
+            ]}
           >
             <Input placeholder="例：抓取咖啡壶手柄 / 双臂拧开瓶盖" />
           </Form.Item>
           <Form.Item name="skillType" label="关联技能类型">
             <Select
               options={[
-                { value: "atomic", label: `原子技能 (${atomicSkills.length} 条)` },
-                { value: "composite", label: `组合技能 (${compositeSkills.length} 套)` },
+                {
+                  value: "atomic",
+                  label: `原子技能 (${atomicSkills.length} 条)`,
+                },
+                {
+                  value: "composite",
+                  label: `组合技能 (${compositeSkills.length} 套)`,
+                },
               ]}
             />
           </Form.Item>
@@ -498,7 +666,8 @@ export default function MultiTrackTimelineEditor({
                 if (!val) return;
                 const found =
                   watchedSkillType === "composite"
-                    ? compositeSkills.find((c) => c.composite_skill_id === val)?.name
+                    ? compositeSkills.find((c) => c.composite_skill_id === val)
+                        ?.name
                     : atomicSkills.find((s) => s.skill_id === val)?.name;
                 if (found && !form.getFieldValue("label")) {
                   form.setFieldValue("label", found);

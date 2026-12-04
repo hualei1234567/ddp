@@ -54,6 +54,8 @@ def rate_limit_logs() -> Iterator[_CollectingHandler]:
 
 def _client(monkeypatch: pytest.MonkeyPatch, **overrides: object) -> TestClient:
     values: dict[str, object] = {
+        "rate_limit_backend": "memory",
+        "rate_limit_redis_url": "",
         "rate_limit_auth_requests": 2,
         "rate_limit_auth_window_seconds": 60,
         "rate_limit_write_requests": 2,

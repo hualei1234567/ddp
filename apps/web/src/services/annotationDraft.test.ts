@@ -9,6 +9,7 @@ import {
   saveAnnotationDraft,
   type DraftStorage,
 } from "./annotationDraft";
+import type { TrackSegmentItem } from "./multiTrackTimeline";
 import {
   annotationSchemaFixture,
   ASSIGNMENT_ID,
@@ -37,7 +38,19 @@ const identity = {
 };
 
 const values = {
-  "ep-1": { action: "PICK", confidence: "0.5", segment: { start: "1", end: "2" } },
+  "ep-1": {
+    action: "PICK",
+    confidence: "0.5",
+    segment: { start: "1", end: "2" },
+  },
+};
+
+const timelineSegment: TrackSegmentItem = {
+  id: "segment-1",
+  track: "L2",
+  label: "抓取",
+  startSeconds: 1,
+  endSeconds: 2,
 };
 
 describe("标注本地草稿", () => {
@@ -45,12 +58,34 @@ describe("标注本地草稿", () => {
     const storage = memoryStorage();
     const draft = createAnnotationDraft(identity, values, 1000);
     expect(saveAnnotationDraft(storage, draft)).toBe(true);
-    expect(storage.data.has(annotationDraftKey(PROJECT_ID, ASSIGNMENT_ID))).toBe(
-      true,
-    );
+    expect(
+      storage.data.has(annotationDraftKey(PROJECT_ID, ASSIGNMENT_ID)),
+    ).toBe(true);
     const result = loadAnnotationDraft(storage, identity);
     expect(result.status).toBe("ready");
     expect(result.draft?.values["ep-1"]?.action).toBe("PICK");
+  });
+
+  it("刷新恢复同一份草稿中的多轨片段", () => {
+    const storage = memoryStorage();
+    saveAnnotationDraft(
+      storage,
+      createAnnotationDraft(identity, values, 1000, {
+        "ep-1": [timelineSegment],
+      }),
+    );
+    const result = loadAnnotationDraft(storage, identity);
+    expect(result.status).toBe("ready");
+    expect(result.draft?.timelineSegmentsByEpisode["ep-1"]).toEqual([
+      timelineSegment,
+    ]);
+  });
+
+  it("旧版没有多轨字段时按空片段兼容读取", () => {
+    const storage = memoryStorage();
+    saveAnnotationDraft(storage, createAnnotationDraft(identity, values));
+    const result = loadAnnotationDraft(storage, identity);
+    expect(result.draft?.timelineSegmentsByEpisode).toEqual({});
   });
 
   it("Schema 快照变化时标记不兼容且不加载", () => {
@@ -76,7 +111,9 @@ describe("标注本地草稿", () => {
   });
 
   it("无草稿时返回 missing", () => {
-    expect(loadAnnotationDraft(memoryStorage(), identity).status).toBe("missing");
+    expect(loadAnnotationDraft(memoryStorage(), identity).status).toBe(
+      "missing",
+    );
   });
 
   it("清除后草稿不可恢复", () => {

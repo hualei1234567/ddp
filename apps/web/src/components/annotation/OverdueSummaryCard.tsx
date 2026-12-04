@@ -8,7 +8,7 @@
  * 状态覆盖：Loading / Empty / Error / Forbidden / Stale。空数据是"当前项目
  * 没有逾期任务"的真实结论，不渲染成 0 条异常。
  */
-import { Alert, Card, Descriptions, Space, Tag, Typography } from "antd";
+import { Alert, Collapse, Descriptions, Space, Tag, Typography } from "antd";
 import { useCallback } from "react";
 
 import { useRequest } from "../../hooks/useRequest";
@@ -120,7 +120,10 @@ export function OverdueSummaryBody({
             <Tag
               key={item.bucket}
               color={item.count > 0 ? "red" : undefined}
-              title={bucketRange(item.lower_bound_hours, item.upper_bound_hours)}
+              title={bucketRange(
+                item.lower_bound_hours,
+                item.upper_bound_hours,
+              )}
             >
               {bucketLabel(item.bucket)}：{item.count}
             </Tag>
@@ -131,7 +134,10 @@ export function OverdueSummaryBody({
         <Typography.Text strong>按优先级</Typography.Text>
         <Space wrap size={[8, 8]}>
           {data.by_priority.map((item) => (
-            <Tag key={item.priority} color={item.count > 0 ? "orange" : undefined}>
+            <Tag
+              key={item.priority}
+              color={item.count > 0 ? "orange" : undefined}
+            >
               {item.priority}：{item.count}
             </Tag>
           ))}
@@ -140,7 +146,9 @@ export function OverdueSummaryBody({
       <Space direction="vertical" size={4}>
         <Typography.Text strong>按状态</Typography.Text>
         {data.by_status.length === 0 ? (
-          <Typography.Text type="secondary">没有逾期任务处于任何状态。</Typography.Text>
+          <Typography.Text type="secondary">
+            没有逾期任务处于任何状态。
+          </Typography.Text>
         ) : (
           <Space wrap size={[8, 8]}>
             {data.by_status.map((item) => {
@@ -168,30 +176,40 @@ interface OverdueSummaryCardProps {
   projectId: string;
 }
 
-export default function OverdueSummaryCard({ projectId }: OverdueSummaryCardProps) {
+export default function OverdueSummaryCard({
+  projectId,
+}: OverdueSummaryCardProps) {
   const load = useCallback(
-    (signal: AbortSignal) => annotationApi.getOverdueSummary(projectId, { signal }),
+    (signal: AbortSignal) =>
+      annotationApi.getOverdueSummary(projectId, { signal }),
     [projectId],
   );
   const request = useRequest(load);
 
   return (
-    <Card
+    <Collapse
       size="small"
-      title="逾期汇总"
-      extra={
-        <Typography.Text type="secondary">
-          只读 · 服务端强制项目隔离
-        </Typography.Text>
-      }
-    >
-      <OverdueSummaryBody
-        data={request.data}
-        loading={request.loading}
-        stale={request.stale}
-        error={request.error}
-        onRetry={request.reload}
-      />
-    </Card>
+      style={{ marginTop: 16 }}
+      items={[
+        {
+          key: "overdue-summary",
+          label: "逾期汇总",
+          extra: (
+            <Typography.Text type="secondary">
+              只读 · 服务端强制项目隔离
+            </Typography.Text>
+          ),
+          children: (
+            <OverdueSummaryBody
+              data={request.data}
+              loading={request.loading}
+              stale={request.stale}
+              error={request.error}
+              onRetry={request.reload}
+            />
+          ),
+        },
+      ]}
+    />
   );
 }

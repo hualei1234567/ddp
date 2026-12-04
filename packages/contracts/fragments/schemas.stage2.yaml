@@ -675,6 +675,33 @@ EpisodeVideoFramesResponse:
     limit: {type: integer, minimum: 1}
     offset: {type: integer, minimum: 0}
     items: {type: array, items: {$ref: "#/VideoFrame"}}
+EpisodeCameraStream:
+  type: object
+  required: [camera_id, label, asset_id, stream_path, width, height, fps, duration_seconds, source_dataset, hf_video_key]
+  additionalProperties: false
+  properties:
+    camera_id: {type: string, minLength: 1, maxLength: 64}
+    label: {type: string, minLength: 1, maxLength: 255}
+    asset_id: {type: string, format: uuid}
+    stream_path: {type: string, minLength: 1, maxLength: 2048}
+    width: {type: [integer, "null"], minimum: 1}
+    height: {type: [integer, "null"], minimum: 1}
+    fps: {type: [number, "null"], exclusiveMinimum: 0}
+    duration_seconds: {type: [number, "null"], exclusiveMinimum: 0}
+    source_dataset: {type: [string, "null"], maxLength: 255}
+    hf_video_key: {type: [string, "null"], maxLength: 512}
+EpisodeCameraStreamsResponse:
+  type: object
+  required: [episode_id, source_dataset, robot_type, fps, duration_seconds, inherited_from_project, streams]
+  additionalProperties: false
+  properties:
+    episode_id: {type: string, format: uuid}
+    source_dataset: {type: [string, "null"], maxLength: 255}
+    robot_type: {type: [string, "null"], maxLength: 128}
+    fps: {type: [number, "null"], exclusiveMinimum: 0}
+    duration_seconds: {type: [number, "null"], exclusiveMinimum: 0}
+    inherited_from_project: {type: boolean}
+    streams: {type: array, maxItems: 4, items: {$ref: "#/EpisodeCameraStream"}}
 IngestionJobType:
   type: string
   enum: [VALIDATE, PARSE_METADATA, SEGMENT_EPISODE, REVALIDATE]

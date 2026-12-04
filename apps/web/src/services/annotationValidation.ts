@@ -89,9 +89,7 @@ function readSpecNumber(
   return undefined;
 }
 
-function readEnumValues(
-  spec: Record<string, unknown>,
-): string[] | null {
+function readEnumValues(spec: Record<string, unknown>): string[] | null {
   const raw = spec.enum_values;
   if (!Array.isArray(raw) || raw.length === 0) {
     return null;
@@ -158,6 +156,103 @@ function parseTimeRangeValue(
       message: caught instanceof Error ? caught.message : "时间片段格式非法",
     };
   }
+}
+
+const OUTCOME_SPAN_KEYS = new Set([
+  "start_time_ns",
+  "end_time_ns",
+  "outcome",
+  "error_category",
+  "error_detail",
+]);
+const DEFAULT_OUTCOME_VALUES = new Set([
+  "SUCCESS",
+  "PARTIAL_SUCCESS",
+  "FAILURE",
+  "UNKNOWN",
+]);
+
+function parseOutcomeSpan(
+  text: string,
+  spec: Record<string, unknown>,
+): LabelValidation {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { status: "error", message: "OUTCOME_SPAN 必须是合法 JSON 对象" };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { status: "error", message: "OUTCOME_SPAN 必须是 JSON 对象" };
+  }
+  const value = parsed as Record<string, unknown>;
+  const unknownKeys = Object.keys(value).filter(
+    (key) => !OUTCOME_SPAN_KEYS.has(key),
+  );
+  if (unknownKeys.length > 0) {
+    return { status: "error", message: "OUTCOME_SPAN 包含未知字段" };
+  }
+  const start = value.start_time_ns;
+  const end = value.end_time_ns;
+  if (
+    typeof start !== "number" ||
+    !Number.isSafeInteger(start) ||
+    typeof end !== "number" ||
+    !Number.isSafeInteger(end)
+  ) {
+    return {
+      status: "error",
+      message: "OUTCOME_SPAN 必须包含安全整数起止纳秒",
+    };
+  }
+  const durationIssue = validateDuration(start, end, spec);
+  if (durationIssue !== null) {
+    return { status: "error", message: durationIssue };
+  }
+  const outcomes = readStringArray(spec.outcome_values) ?? [
+    ...DEFAULT_OUTCOME_VALUES,
+  ];
+  if (typeof value.outcome !== "string" || !outcomes.includes(value.outcome)) {
+    return { status: "error", message: "OUTCOME_SPAN outcome 取值非法" };
+  }
+  const failureOutcomes = new Set(["FAILURE", "PARTIAL_SUCCESS"]);
+  if (failureOutcomes.has(value.outcome)) {
+    const categories = readStringArray(spec.error_categories);
+    if (
+      typeof value.error_category !== "string" ||
+      (categories !== null && !categories.includes(value.error_category))
+    ) {
+      return {
+        status: "error",
+        message: "OUTCOME_SPAN 的失败结果必须提供合法 error_category",
+      };
+    }
+  }
+  if (
+    value.error_category !== undefined &&
+    typeof value.error_category !== "string"
+  ) {
+    return {
+      status: "error",
+      message: "OUTCOME_SPAN error_category 必须是字符串",
+    };
+  }
+  if (
+    value.error_detail !== undefined &&
+    typeof value.error_detail !== "string"
+  ) {
+    return {
+      status: "error",
+      message: "OUTCOME_SPAN error_detail 必须是字符串",
+    };
+  }
+  return { status: "valid", value };
+}
+
+function readStringArray(spec: unknown): string[] | null {
+  return Array.isArray(spec) && spec.every((item) => typeof item === "string")
+    ? spec
+    : null;
 }
 
 function parseObjectTrack(
@@ -232,7 +327,9 @@ export function validateLabelValue(
       if (new Set(raw).size !== raw.length) {
         return { status: "error", message: "多选值不得重复" };
       }
-      if (raw.some((item) => typeof item !== "string" || !values.includes(item))) {
+      if (
+        raw.some((item) => typeof item !== "string" || !values.includes(item))
+      ) {
         return { status: "error", message: "存在不在枚举内的值" };
       }
       return { status: "valid", value: raw };
@@ -280,6 +377,12 @@ export function validateLabelValue(
         return { status: "error", message: "请输入 OBJECT_TRACK JSON" };
       }
       return parseObjectTrack(raw, definition.value_spec);
+    }
+    case "OUTCOME_SPAN": {
+      if (typeof raw !== "string") {
+        return { status: "error", message: "请输入 OUTCOME_SPAN JSON" };
+      }
+      return parseOutcomeSpan(raw, definition.value_spec);
     }
     case "JSON": {
       if (typeof raw !== "string") {

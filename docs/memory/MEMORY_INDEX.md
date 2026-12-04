@@ -4,9 +4,9 @@
 > 手改会被 `scripts/check_memory.py` 判为漂移并让 CI 失败。
 > 新增/修改记忆请改卡片文件，然后重新生成本索引。
 
-**总计 56 张卡片**：DRAFT 0 / ACTIVE 56 / SUPERSEDED 0 / DEPRECATED 0
+**总计 63 张卡片**：DRAFT 0 / ACTIVE 63 / SUPERSEDED 0 / DEPRECATED 0
 
-其中 **ACTIVE 56 张**（只有 ACTIVE 可被当作约束引用）。
+其中 **ACTIVE 63 张**（只有 ACTIVE 可被当作约束引用）。
 
 ---
 
@@ -32,7 +32,7 @@
 | [MEM-SOP-003](sop/MEM-SOP-003-subagent-parallel-collaboration.md) | 子代理并行开发协作模式：迁移号独占 + 契约策略 + 禁改共享文件 + 坑点统一入库 + check.sh 全局串行 | ACTIVE | 1 | `check-lock`, `contract-strategy`, `migration-number`, `parallel`, `resource-preallocation`, `sop`, `subagent` |
 | [MEM-SOP-004](sop/MEM-SOP-004-semgrep-sast-suppression.md) | Semgrep SAST 接入与误报基线的正确姿势 | ACTIVE | 1 | `baseline`, `ci`, `false-positive`, `nosemgrep`, `sast`, `semgrep`, `sql-injection`, `ssrf` |
 
-## INC · 事故与缺陷复盘（43）
+## INC · 事故与缺陷复盘（50）
 
 | ID | 标题 | 状态 | 复发 | tags |
 |---|---|---|---|---|
@@ -79,6 +79,13 @@
 | [MEM-INC-041](incidents/MEM-INC-041-naive-datetime-window-never-matches.md) | 时间窗聚合用 naive datetime，SQLite 上永远查不到数据 | ACTIVE | 1 | `datetime`, `silent-zero`, `sql-window`, `sqlite`, `timezone` |
 | [MEM-INC-042](incidents/MEM-INC-042-test-client-missing-storage-double.md) | 测试没注入对象存储替身，用例打到真实 S3 后报「存储不可用」 | ACTIVE | 1 | `ci-only-failure`, `dependency-injection`, `false-negative`, `object-storage`, `testing` |
 | [MEM-INC-043](incidents/MEM-INC-043-env-var-name-typo-silently-ignored.md) | 环境变量名写错导致「无法注册」，且 TestClient 全绿掩盖了它 | ACTIVE | 1 | `cors`, `csp`, `deployment`, `dns`, `env-var`, `false-negative`, `launchd`, `silent-failure` |
+| [MEM-INC-044](incidents/MEM-INC-044-make-check-env-and-python312.md) | 本地 make check 受环境污染与 Python 3.12 弃用告警影响 | ACTIVE | 1 | `botocore`, `environment-isolation`, `make-check`, `pytest`, `python312`, `sqlite`, `warning` |
+| [MEM-INC-045](incidents/MEM-INC-045-memory-nebula-service-id.md) | 记忆星云上游服务标识漂移导致探活与同步被误判离线 | ACTIVE | 1 | `healthcheck`, `launchd`, `local-service`, `memory-nebula`, `service-id`, `sync` |
+| [MEM-INC-046](incidents/MEM-INC-046-timeline-frame-boundary-overlap.md) | 时间轴秒级取整与帧显示语义造成 60/60 假重叠 | ACTIVE | 1 | `annotation`, `frame-boundary`, `frontend`, `multiview`, `overlap`, `timeline` |
+| [MEM-INC-047](incidents/MEM-INC-047-video-frame-replay-idempotency.md) | VIDEO_DECODE 重试必须复用已落库帧索引 | ACTIVE | 1 | `idempotency`, `processing-pipeline`, `retry`, `unique-constraint`, `video-decode`, `video-frames` |
+| [MEM-INC-048](incidents/MEM-INC-048-processing-step-log-length-overflow.md) | 阶段失败日志前缀可能突破步骤列长度 | ACTIVE | 1 | `error-handling`, `failure-closure`, `log-length`, `processing-pipeline`, `worker` |
+| [MEM-INC-049](incidents/MEM-INC-049-model-callback-atomicity.md) | 模型回调建议登记必须与任务完成共用事务 | ACTIVE | 1 | `ai-suggestion`, `callback`, `idempotency`, `modelops`, `outbox`, `transaction` |
+| [MEM-INC-050](incidents/MEM-INC-050-video-frame-output-reference.md) | 处理阶段不得声明未写入对象存储的帧索引产物 | ACTIVE | 1 | `artifact`, `lineage`, `output-ref`, `processing-pipeline`, `video-decode`, `video-frames` |
 
 ## CHG · 变更记录（4）
 
@@ -132,11 +139,14 @@
 - `adapter`：MEM-DEC-001
 - `adr`：MEM-DEC-001
 - `aggregate-stats`：MEM-CHG-004
+- `ai-suggestion`：MEM-INC-049
 - `alembic`：MEM-INC-013, MEM-INC-018, MEM-INC-019, MEM-INC-020, MEM-INC-037
 - `alert-receiver`：MEM-INC-032
+- `annotation`：MEM-INC-046
 - `api-contract`：MEM-INC-015, MEM-INC-016, MEM-INC-017
 - `app-package`：MEM-INC-032
 - `archive`：MEM-OPS-002
+- `artifact`：MEM-INC-050
 - `assertion`：MEM-INC-005
 - `audit-gap`：MEM-INC-027
 - `audit_logs`：MEM-OPS-002
@@ -148,10 +158,12 @@
 - `baseline`：MEM-SOP-004
 - `batch-alter-table`：MEM-INC-020
 - `bigint`：MEM-INC-008
+- `botocore`：MEM-INC-044
 - `boundary`：MEM-INC-011
 - `branch-audit`：MEM-INC-036
 - `budget`：MEM-INC-007
 - `bypass`：MEM-INC-011
+- `callback`：MEM-INC-049
 - `canonical`：MEM-INC-014
 - `capability`：MEM-DEC-001
 - `capability-wiring`：MEM-INC-027
@@ -198,7 +210,10 @@
 - `enum`：MEM-DEC-001, MEM-INC-012
 - `env-state`：MEM-CHG-002
 - `env-var`：MEM-INC-043
+- `environment-isolation`：MEM-INC-044
+- `error-handling`：MEM-INC-048
 - `export`：MEM-CHG-002, MEM-INC-040
+- `failure-closure`：MEM-INC-048
 - `fake-drift`：MEM-INC-031
 - `false-failure`：MEM-INC-034
 - `false-negative`：MEM-INC-042, MEM-INC-043
@@ -211,7 +226,9 @@
 - `foreign-key`：MEM-INC-026
 - `format`：MEM-DEC-001
 - `formatting`：MEM-INC-034
+- `frame-boundary`：MEM-INC-046
 - `frame-level`：MEM-REQ-001
+- `frontend`：MEM-INC-046
 - `frontend-parser`：MEM-INC-039
 - `gate`：MEM-SOP-001
 - `git`：MEM-INC-036
@@ -221,8 +238,9 @@
 - `guard-triggers`：MEM-INC-020
 - `hash-checking`：MEM-INC-025
 - `hdf5`：MEM-INC-004, MEM-INC-010, MEM-SOP-001
+- `healthcheck`：MEM-INC-045
 - `http-header-case`：MEM-INC-029
-- `idempotency`：MEM-INC-023, MEM-INC-027
+- `idempotency`：MEM-INC-023, MEM-INC-027, MEM-INC-047, MEM-INC-049
 - `if-match`：MEM-INC-031
 - `integration-test`：MEM-INC-033
 - `integrity-error`：MEM-INC-001
@@ -232,18 +250,22 @@
 - `json-schema`：MEM-INC-014
 - `jsonb`：MEM-INC-021
 - `jsonl`：MEM-CHG-004
-- `launchd`：MEM-INC-043
+- `launchd`：MEM-INC-043, MEM-INC-045
 - `lazy-import`：MEM-INC-030
 - `least-privilege`：MEM-INC-028
 - `lerobot`：MEM-CHG-002, MEM-CHG-003, MEM-CHG-004, MEM-REQ-001
 - `level`：MEM-DEC-001
 - `limit`：MEM-INC-007
-- `lineage`：MEM-INC-006, MEM-INC-007
+- `lineage`：MEM-INC-006, MEM-INC-007, MEM-INC-050
 - `local-dev-exception`：MEM-INC-028
 - `local-green-vs-ci-green`：MEM-INC-030
+- `local-service`：MEM-INC-045
+- `log-length`：MEM-INC-048
 - `magic-number`：MEM-INC-005
 - `maintenance`：MEM-OPS-002
+- `make-check`：MEM-INC-044
 - `mcap`：MEM-INC-004
+- `memory-nebula`：MEM-INC-045
 - `merge-conflict`：MEM-INC-015, MEM-INC-018
 - `metadata-only`：MEM-REQ-001
 - `migration`：MEM-CHG-001, MEM-INC-003, MEM-INC-012, MEM-INC-013
@@ -252,7 +274,9 @@
 - `minimal-deps`：MEM-INC-030
 - `minio`：MEM-INC-009, MEM-OPS-001
 - `model-naming`：MEM-INC-019
+- `modelops`：MEM-INC-049
 - `multiple-heads`：MEM-INC-018
+- `multiview`：MEM-INC-046
 - `n-plus-1`：MEM-INC-024
 - `naive-datetime`：MEM-INC-022, MEM-INC-029
 - `namespace-collision`：MEM-INC-032
@@ -264,7 +288,9 @@
 - `openapi`：MEM-INC-015, MEM-INC-017, MEM-INC-035
 - `optimistic-lock`：MEM-INC-011, MEM-INC-031
 - `outbound`：MEM-INC-028
-- `outbox`：MEM-CHG-001, MEM-INC-001, MEM-INC-003, MEM-INC-027, MEM-OPS-002
+- `outbox`：MEM-CHG-001, MEM-INC-001, MEM-INC-003, MEM-INC-027, MEM-INC-049, MEM-OPS-002
+- `output-ref`：MEM-INC-050
+- `overlap`：MEM-INC-046
 - `pagination`：MEM-INC-007
 - `pairwise`：MEM-DEC-002
 - `parallel`：MEM-INC-009, MEM-SOP-002, MEM-SOP-003
@@ -284,10 +310,11 @@
 - `preference`：MEM-DEC-002
 - `preflight`：MEM-INC-034
 - `presigned-url`：MEM-INC-031
-- `processing-pipeline`：MEM-INC-033
+- `processing-pipeline`：MEM-INC-033, MEM-INC-047, MEM-INC-048, MEM-INC-050
 - `processing-run`：MEM-INC-011, MEM-INC-012
 - `projection`：MEM-INC-006, MEM-INC-007
-- `pytest`：MEM-INC-019, MEM-INC-032
+- `pytest`：MEM-INC-019, MEM-INC-032, MEM-INC-044
+- `python312`：MEM-INC-044
 - `query-count`：MEM-INC-024
 - `raw_asset`：MEM-INC-001
 - `readiness`：MEM-OPS-002
@@ -300,7 +327,7 @@
 - `resource-preallocation`：MEM-INC-015, MEM-SOP-002, MEM-SOP-003
 - `restore`：MEM-OPS-001
 - `retention`：MEM-OPS-002
-- `retry`：MEM-INC-001
+- `retry`：MEM-INC-001, MEM-INC-047
 - `rpo`：MEM-INC-002, MEM-OPS-001
 - `rto`：MEM-OPS-001
 - `ruff`：MEM-INC-034
@@ -315,6 +342,7 @@
 - `seed-data`：MEM-INC-029
 - `semgrep`：MEM-SOP-004
 - `serialization`：MEM-INC-014, MEM-INC-021
+- `service-id`：MEM-INC-045
 - `session`：MEM-INC-006
 - `sha256`：MEM-INC-004, MEM-SOP-001
 - `shape`：MEM-INC-010
@@ -331,7 +359,7 @@
 - `sql-window`：MEM-INC-041
 - `sqlalchemy`：MEM-INC-013, MEM-INC-019, MEM-INC-026, MEM-INC-037
 - `sqlalchemy-events`：MEM-INC-024
-- `sqlite`：MEM-INC-013, MEM-INC-018, MEM-INC-020, MEM-INC-022, MEM-INC-029, MEM-INC-041
+- `sqlite`：MEM-INC-013, MEM-INC-018, MEM-INC-020, MEM-INC-022, MEM-INC-029, MEM-INC-041, MEM-INC-044
 - `ssrf`：MEM-INC-028, MEM-SOP-004
 - `stage`：MEM-INC-012
 - `stats`：MEM-CHG-004
@@ -340,6 +368,7 @@
 - `strict-mode`：MEM-INC-016
 - `subagent`：MEM-SOP-003
 - `swagger-lint`：MEM-INC-017
+- `sync`：MEM-INC-045
 - `synthetic`：MEM-INC-004
 - `sys-modules`：MEM-INC-032
 - `table_growth`：MEM-OPS-002
@@ -348,15 +377,17 @@
 - `testing`：MEM-INC-042
 - `threshold`：MEM-OPS-002
 - `time-sensitive`：MEM-INC-009
+- `timeline`：MEM-INC-046
 - `timestamp`：MEM-INC-008
 - `timestamp-normalize`：MEM-INC-033
 - `timezone`：MEM-INC-022, MEM-INC-041
 - `training-gate`：MEM-CHG-002, MEM-CHG-003, MEM-CHG-004
 - `training-ready`：MEM-REQ-001
+- `transaction`：MEM-INC-049
 - `trigger-rename`：MEM-INC-020
 - `type-coercion`：MEM-INC-021
 - `type-mismatch`：MEM-INC-040
-- `unique-constraint`：MEM-INC-023
+- `unique-constraint`：MEM-INC-023, MEM-INC-047
 - `unique-index`：MEM-INC-001
 - `unmerged-asset`：MEM-INC-036
 - `url-guard`：MEM-INC-028
@@ -367,8 +398,11 @@
 - `version-bump`：MEM-INC-015, MEM-INC-035, MEM-SOP-002
 - `version-conflict`：MEM-INC-011, MEM-INC-031
 - `video-chain`：MEM-INC-033
+- `video-decode`：MEM-INC-047, MEM-INC-050
+- `video-frames`：MEM-INC-047, MEM-INC-050
+- `warning`：MEM-INC-044
 - `webhook`：MEM-INC-023, MEM-INC-027, MEM-INC-029
-- `worker`：MEM-INC-001
+- `worker`：MEM-INC-001, MEM-INC-048
 - `worktree`：MEM-INC-009, MEM-SOP-002
 - `worktree-cleanup`：MEM-INC-036
 - `write-amplification`：MEM-INC-023

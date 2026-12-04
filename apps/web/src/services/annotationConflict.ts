@@ -26,8 +26,14 @@
  */
 
 import { ApiError } from "./api";
-import type { EpisodeFormValues, DraftFieldValue } from "./annotationValidation";
-import type { AnnotationRecord, AnnotationSubmission } from "../types/annotation";
+import type {
+  EpisodeFormValues,
+  DraftFieldValue,
+} from "./annotationValidation";
+import type {
+  AnnotationRecord,
+  AnnotationSubmission,
+} from "../types/annotation";
 
 /** 冲突两侧：`mine` 是本地表单值，`server` 是从服务端记录还原的表单值。 */
 export interface ConflictVersions {
@@ -80,7 +86,9 @@ export function parseConflictVersions(
   const rawExpected = details?.expected_version;
   const rawCurrent = details?.current_version;
   const currentVersion =
-    typeof rawCurrent === "number" && Number.isInteger(rawCurrent) ? rawCurrent : null;
+    typeof rawCurrent === "number" && Number.isInteger(rawCurrent)
+      ? rawCurrent
+      : null;
   const expectedVersion =
     typeof rawExpected === "number" && Number.isInteger(rawExpected)
       ? rawExpected
@@ -143,16 +151,22 @@ function formValueFromServerValue(value: unknown): DraftFieldValue | undefined {
     return String(value);
   }
   if (Array.isArray(value)) {
-    return value.every((item) => typeof item === "string") ? [...value] : undefined;
+    return value.every((item) => typeof item === "string")
+      ? [...value]
+      : undefined;
   }
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
     const start = record.start_time_ns;
     const end = record.end_time_ns;
-    if (typeof start === "number" && typeof end === "number") {
+    if (
+      typeof start === "number" &&
+      typeof end === "number" &&
+      record.outcome === undefined
+    ) {
       return { start: String(start), end: String(end) };
     }
-    // OBJECT_TRACK/JSON：表单用文本域编辑，必须序列化回 JSON 文本。
+    // OBJECT_TRACK/OUTCOME_SPAN/JSON：表单用文本域编辑，必须序列化回 JSON 文本。
     return JSON.stringify(value);
   }
   return undefined;
@@ -247,7 +261,9 @@ export function diffLabelValues(
 /** 用户对单个差异字段的选择：保留我的，或采用服务端。 */
 export type MergeChoice = "mine" | "server";
 
-export function diffFieldKey(diff: Pick<LabelDiff, "episodeId" | "labelKey">): string {
+export function diffFieldKey(
+  diff: Pick<LabelDiff, "episodeId" | "labelKey">,
+): string {
   return `${diff.episodeId}.${diff.labelKey}`;
 }
 
@@ -317,7 +333,12 @@ export interface DiffSummary {
 }
 
 export function summarizeDiff(diffs: readonly LabelDiff[]): DiffSummary {
-  const summary: DiffSummary = { total: diffs.length, added: 0, removed: 0, changed: 0 };
+  const summary: DiffSummary = {
+    total: diffs.length,
+    added: 0,
+    removed: 0,
+    changed: 0,
+  };
   for (const diff of diffs) {
     summary[diff.kind] += 1;
   }
@@ -455,7 +476,11 @@ export type ConflictResubmitPlan =
   | { kind: "blocked"; reason: string };
 
 /** 允许被新版本替代的提交状态（与后端 `_SUPERSEDABLE` 对齐）。 */
-const SUPERSEDABLE_STATUSES = new Set(["REWORK_REQUIRED", "APPROVED", "WITHDRAWN"]);
+const SUPERSEDABLE_STATUSES = new Set([
+  "REWORK_REQUIRED",
+  "APPROVED",
+  "WITHDRAWN",
+]);
 
 /**
  * 依据服务端最新提交决定恢复动作。
@@ -479,8 +504,14 @@ export function planConflictResubmission(
   }
   const status = latest.status ?? "";
   if (status === "DRAFT") {
-    if (typeof latest.submission_id !== "string" || typeof latest.version !== "number") {
-      return { kind: "blocked", reason: "服务端草稿缺少版本信息，请刷新后重试。" };
+    if (
+      typeof latest.submission_id !== "string" ||
+      typeof latest.version !== "number"
+    ) {
+      return {
+        kind: "blocked",
+        reason: "服务端草稿缺少版本信息，请刷新后重试。",
+      };
     }
     return {
       kind: "retry-action",

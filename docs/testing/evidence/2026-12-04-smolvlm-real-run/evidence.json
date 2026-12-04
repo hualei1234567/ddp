@@ -1,0 +1,37 @@
+{
+  "model_id": "HuggingFaceTB/SmolVLM-500M-Instruct",
+  "revision": "753c1752602b5e739af7a7fa6947a635051897a3",
+  "license": "apache-2.0",
+  "python": "3.12",
+  "torch": "2.7.1",
+  "mps": true,
+  "transformers": "4.53.3",
+  "av": "15.1.0",
+  "pillow": "13.0.0",
+  "num2words": "0.5.14",
+  "input": {
+    "video": "/tmp/hf_pusht_e2e/real_hf.mp4",
+    "sample": "first_frame",
+    "episode_id": "9dfd9fe7-9a9d-4b3c-94c5-2e0de8c18f6b"
+  },
+  "event_graph_schema": "embodied_event_graph_v1",
+  "suggestion_count": 1,
+  "suggestions": [
+    {
+      "label_key": "event.move",
+      "confidence": 0.5,
+      "start_frame": 0,
+      "end_frame": 0,
+      "start_time_ns": 0,
+      "end_time_ns": 0,
+      "model_id": "HuggingFaceTB/SmolVLM-500M-Instruct",
+      "model_version": "753c1752602b5e739af7a7fa6947a635051897a3",
+      "prompt_version": "ddp-smolvlm-frame-json-v1"
+    }
+  ],
+  "status": "VERIFIED_FRAME_LEVEL_REAL_RUN",
+  "limitations": [
+    "单帧采样，不宣称完整视频时序定位",
+    "结果必须经过服务端 bridge 和人工复核"
+  ]
+}

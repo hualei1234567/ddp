@@ -173,6 +173,8 @@ class Settings(BaseSettings):
     database_echo: bool = False
 
     s3_endpoint: str = "http://localhost:9000"
+    # 预签名 URL 的浏览器可达端点；为空时复用内部端点（仅本地开发）。
+    s3_public_endpoint: str = ""
     s3_access_key: str = "minioadmin"
     s3_secret_key: str = "minioadmin"  # noqa: S105 - 本地默认值，生产必须覆盖
     s3_bucket: str = "ddp-raw"
