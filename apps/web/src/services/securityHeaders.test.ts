@@ -80,6 +80,11 @@ describe("Cloudflare Pages 安全配置", () => {
       .split("\n")
       .find((line) => line.startsWith("  Content-Security-Policy:"));
     expect(csp).toBeTruthy();
-    expect(csp).toContain(apiBase);
+    const allowsApi = csp?.includes(apiBase);
+    const apiHost = new URL(apiBase).hostname;
+    const allowsQuickTunnel =
+      apiHost.endsWith(".trycloudflare.com") &&
+      csp?.includes("https://*.trycloudflare.com");
+    expect(allowsApi || allowsQuickTunnel).toBe(true);
   });
 });
