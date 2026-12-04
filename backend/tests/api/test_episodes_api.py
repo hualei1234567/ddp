@@ -434,6 +434,39 @@ def test_ready_is_gated_by_readiness_facts(
     assert {item["code"] for item in blockers} >= {"STREAM_INCOMPLETE"}
 
 
+def test_ready_accepts_ingest_camera_id_and_fps_metadata(
+    episode_api: tuple[Any, ApiIds, UUID, sessionmaker[Session]],
+) -> None:
+    """真实导入元数据使用 camera_id/fps 时，ready 仍应复用同一事实口径。"""
+    client, ids, asset_id, factory = episode_api
+    episode = _create(
+        client,
+        ids.project_a,
+        asset_id,
+        code="EP-API-HF-METADATA",
+        key="episode-hf-metadata-0001",
+        start_time_ns=0,
+        end_time_ns=1_000_000_000,
+    )
+    with factory() as session:
+        session.execute(
+            update(RawAssetModel)
+            .where(RawAssetModel.id == asset_id)
+            .values(raw_metadata={"camera_id": "cam_head", "fps": 30.0})
+            .execution_options(synchronize_session=False)
+        )
+        session.commit()
+
+    response = client.post(
+        project_url(ids.project_a, f"/episodes/{episode['episode_id']}/actions/ready"),
+        json={"manifest": manifest_for_episode(episode), "frame_count": 30},
+        headers={"If-Match": '"1"', "Idempotency-Key": "episode-hf-metadata-ready-0001"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "READY"
+
+
 def test_archive_is_reachable_from_completed(
     episode_api: tuple[Any, ApiIds, UUID],
 ) -> None:
