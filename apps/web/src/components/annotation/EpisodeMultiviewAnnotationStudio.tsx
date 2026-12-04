@@ -455,310 +455,317 @@ export default function EpisodeMultiviewAnnotationStudio({
             label: "Episode 多视角",
             children: (
               <div>
-        {/* Hugging Face 真机多视角视频；没有真实视频时明确展示空态。 */}
-        {mediaLoading ? (
-          <Typography.Text type="secondary">
-            正在读取真实多视角视频地址…
-          </Typography.Text>
-        ) : mediaError ? (
-          <Typography.Text type="danger">
-            真实媒体读取失败：{mediaError}
-          </Typography.Text>
-        ) : (
-          <RealMultiviewVideoGrid
-            streams={media?.streams ?? []}
-            layout={layout}
-            playing={playing}
-            playbackRate={playbackRate}
-            playheadSeconds={playheadSeconds}
-            durationSeconds={durationSeconds}
-            onTimeChange={setPlayheadSeconds}
-            onDurationChange={setMediaDurationSeconds}
-            onPlayingChange={setPlaying}
-          />
-        )}
-
-        {/* 播放控制与打点 */}
-        <div style={{ marginTop: 12 }}>
-          {/* 实时 Scrubbing 播放进度拖动条 */}
-                <div
-                  style={{
-                    marginTop: 10,
-                    padding: "4px 12px 2px",
-                    background: "#0f172a",
-                    borderRadius: 6,
-                  }}
-                >
-                  <Slider
-                    min={0}
-                    max={durationSeconds}
-                    step={Number((1 / fps).toFixed(4))}
-                    value={playheadSeconds}
-                    tooltip={{
-                      formatter: (v) =>
-                        v === undefined
-                          ? ""
-                          : `F${Math.round(v * fps)} · ${formatPlaybackClock(v)}`,
-                    }}
-                    onChange={(val) => {
-                      setPlaying(false);
-                      setPlayheadSeconds(val);
-                    }}
-                    style={{ margin: "6px 0" }}
+                {/* Hugging Face 真机多视角视频；没有真实视频时明确展示空态。 */}
+                {mediaLoading ? (
+                  <Typography.Text type="secondary">
+                    正在读取真实多视角视频地址…
+                  </Typography.Text>
+                ) : mediaError ? (
+                  <Typography.Text type="danger">
+                    真实媒体读取失败：{mediaError}
+                  </Typography.Text>
+                ) : (
+                  <RealMultiviewVideoGrid
+                    streams={media?.streams ?? []}
+                    layout={layout}
+                    playing={playing}
+                    playbackRate={playbackRate}
+                    playheadSeconds={playheadSeconds}
+                    durationSeconds={durationSeconds}
+                    onTimeChange={setPlayheadSeconds}
+                    onDurationChange={setMediaDurationSeconds}
+                    onPlayingChange={setPlaying}
                   />
-                </div>
+                )}
 
-                {/* 3. 播控与打点工具栏 */}
-                <Space
-                  wrap
-                  style={{
-                    width: "100%",
-                    justifyContent: "space-between",
-                    marginTop: 10,
-                    padding: "8px 12px",
-                    background: "#f8fafc",
-                    borderRadius: 8,
-                    border: "1px solid #e2e8f0",
-                  }}
-                >
-                  <Space wrap>
-                    <Button
-                      type="primary"
-                      size="small"
-                      icon={
-                        playing ? (
-                          <PauseCircleOutlined />
-                        ) : (
-                          <PlayCircleOutlined />
-                        )
-                      }
-                      onClick={togglePlay}
-                    >
-                      {playing ? "暂停 (Space)" : "播放 (Space)"}
-                    </Button>
-                    <Button
-                      size="small"
-                      icon={<StopOutlined />}
-                      onClick={() => {
-                        setPlaying(false);
-                        setPlayheadSeconds(0);
+                {/* 播放控制与打点 */}
+                <div style={{ marginTop: 12 }}>
+                  {/* 实时 Scrubbing 播放进度拖动条 */}
+                  <div
+                    style={{
+                      marginTop: 10,
+                      padding: "4px 12px 2px",
+                      background: "#0f172a",
+                      borderRadius: 6,
+                    }}
+                  >
+                    <Slider
+                      min={0}
+                      max={durationSeconds}
+                      step={Number((1 / fps).toFixed(4))}
+                      value={playheadSeconds}
+                      tooltip={{
+                        formatter: (v) =>
+                          v === undefined
+                            ? ""
+                            : `F${Math.round(v * fps)} · ${formatPlaybackClock(v)}`,
                       }}
-                    >
-                      停止
-                    </Button>
-                    <Tooltip title="上一帧 (←)">
-                      <Button
-                        size="small"
-                        icon={<StepBackwardOutlined />}
-                        onClick={() => stepFrame(-1)}
-                      />
-                    </Tooltip>
-                    <Tooltip title="下一帧 (→)">
-                      <Button
-                        size="small"
-                        icon={<StepForwardOutlined />}
-                        onClick={() => stepFrame(1)}
-                      />
-                    </Tooltip>
-                    <Select
-                      size="small"
-                      style={{ width: 78 }}
-                      value={playbackRate}
-                      onChange={setPlaybackRate}
-                      options={[
-                        { value: 0.25, label: "0.25x" },
-                        { value: 0.5, label: "0.5x" },
-                        { value: 1, label: "1.0x" },
-                        { value: 2, label: "2.0x" },
-                      ]}
+                      onChange={(val) => {
+                        setPlaying(false);
+                        setPlayheadSeconds(val);
+                      }}
+                      style={{ margin: "6px 0" }}
                     />
-                    <Typography.Text code>
-                      帧 {currentFrame}/{totalFrames} ·{" "}
-                      {formatPlaybackClock(playheadSeconds)} /{" "}
-                      {formatPlaybackClock(durationSeconds)}
-                    </Typography.Text>
-                  </Space>
+                  </div>
 
-                  <Space wrap>
-                    <Button
-                      size="small"
-                      icon={<ScissorOutlined />}
-                      onClick={() => {
-                        const splitFrame = Math.round(playheadSeconds * fps);
-                        const target = segments.find((s) => {
-                          const startFrame =
-                            s.startFrame ?? Math.round(s.startSeconds * fps);
-                          const endFrame =
-                            s.endFrame ?? Math.round(s.endSeconds * fps);
-                          return (
-                            splitFrame > startFrame && splitFrame < endFrame
-                          );
-                        });
-                        if (!target) {
-                          message.info(
-                            "请先将播放头移至某个已标注片段内部再点击切分",
-                          );
-                          return;
+                  {/* 3. 播控与打点工具栏 */}
+                  <Space
+                    wrap
+                    style={{
+                      width: "100%",
+                      justifyContent: "space-between",
+                      marginTop: 10,
+                      padding: "8px 12px",
+                      background: "#f8fafc",
+                      borderRadius: 8,
+                      border: "1px solid #e2e8f0",
+                    }}
+                  >
+                    <Space wrap>
+                      <Button
+                        type="primary"
+                        size="small"
+                        icon={
+                          playing ? (
+                            <PauseCircleOutlined />
+                          ) : (
+                            <PlayCircleOutlined />
+                          )
                         }
-                        const splitSeconds = Number(
-                          (splitFrame / fps).toFixed(4),
-                        );
-                        updateSegments((prev) =>
-                          prev.flatMap((s) => {
-                            if (s.id !== target.id) return [s];
+                        onClick={togglePlay}
+                      >
+                        {playing ? "暂停 (Space)" : "播放 (Space)"}
+                      </Button>
+                      <Button
+                        size="small"
+                        icon={<StopOutlined />}
+                        onClick={() => {
+                          setPlaying(false);
+                          setPlayheadSeconds(0);
+                        }}
+                      >
+                        停止
+                      </Button>
+                      <Tooltip title="上一帧 (←)">
+                        <Button
+                          size="small"
+                          icon={<StepBackwardOutlined />}
+                          onClick={() => stepFrame(-1)}
+                        />
+                      </Tooltip>
+                      <Tooltip title="下一帧 (→)">
+                        <Button
+                          size="small"
+                          icon={<StepForwardOutlined />}
+                          onClick={() => stepFrame(1)}
+                        />
+                      </Tooltip>
+                      <Select
+                        size="small"
+                        style={{ width: 78 }}
+                        value={playbackRate}
+                        onChange={setPlaybackRate}
+                        options={[
+                          { value: 0.25, label: "0.25x" },
+                          { value: 0.5, label: "0.5x" },
+                          { value: 1, label: "1.0x" },
+                          { value: 2, label: "2.0x" },
+                        ]}
+                      />
+                      <Typography.Text code>
+                        帧 {currentFrame}/{totalFrames} ·{" "}
+                        {formatPlaybackClock(playheadSeconds)} /{" "}
+                        {formatPlaybackClock(durationSeconds)}
+                      </Typography.Text>
+                    </Space>
+
+                    <Space wrap>
+                      <Button
+                        size="small"
+                        icon={<ScissorOutlined />}
+                        onClick={() => {
+                          const splitFrame = Math.round(playheadSeconds * fps);
+                          const target = segments.find((s) => {
                             const startFrame =
                               s.startFrame ?? Math.round(s.startSeconds * fps);
                             const endFrame =
                               s.endFrame ?? Math.round(s.endSeconds * fps);
-                            return [
-                              {
-                                ...s,
-                                id: `${s.id}-a`,
-                                endSeconds: splitSeconds,
-                                startFrame,
-                                endFrame: splitFrame,
-                              },
-                              {
-                                ...s,
-                                id: `${s.id}-b`,
-                                startSeconds: Number(
-                                  ((splitFrame + 1) / fps).toFixed(4),
-                                ),
-                                startFrame: splitFrame + 1,
-                                endFrame,
-                              },
-                            ];
-                          }),
-                        );
-                        message.success(
-                          `已在 F${splitFrame} 将「${target.label}」切分为两段，后一段从 F${splitFrame + 1} 开始`,
-                        );
-                      }}
-                    >
-                      当前帧切分
-                    </Button>
-                    <Select
-                      size="small"
-                      style={{ width: 102 }}
-                      value={markerLevel}
-                      onChange={(v) => setMarkerLevel(v as MarkerLevel)}
-                      options={[
-                        { value: "L2", label: "归属: L2层" },
-                        { value: "L3", label: "归属: L3层" },
-                      ]}
-                    />
-                    <Select
-                      size="small"
-                      style={{ width: 130 }}
-                      value={successAction}
-                      onChange={setSuccessAction}
-                      options={SUCCESS_ACTIONS.map((a) => ({
-                        value: a,
-                        label: a,
-                      }))}
-                    />
-                    <Button
-                      size="small"
-                      style={{
-                        background: "#16a34a",
-                        borderColor: "#16a34a",
-                        color: "#fff",
-                      }}
-                      icon={<CheckCircleOutlined />}
-                      onClick={() => markFrame("success")}
-                    >
-                      标记 {markerLevel} 成功帧
-                    </Button>
-                    <Select
-                      size="small"
-                      style={{ width: 130 }}
-                      value={failureReason}
-                      onChange={setFailureReason}
-                      options={FAILURE_REASONS.map((r) => ({
-                        value: r,
-                        label: r,
-                      }))}
-                    />
-                    <Button
-                      size="small"
-                      danger
-                      type="primary"
-                      icon={<CloseCircleOutlined />}
-                      onClick={() => markFrame("failure")}
-                    >
-                      标记 {markerLevel} 失败帧
-                    </Button>
-                    {segments.length > 0 && (
+                            return (
+                              splitFrame > startFrame && splitFrame < endFrame
+                            );
+                          });
+                          if (!target) {
+                            message.info(
+                              "请先将播放头移至某个已标注片段内部再点击切分",
+                            );
+                            return;
+                          }
+                          const splitSeconds = Number(
+                            (splitFrame / fps).toFixed(4),
+                          );
+                          updateSegments((prev) =>
+                            prev.flatMap((s) => {
+                              if (s.id !== target.id) return [s];
+                              const startFrame =
+                                s.startFrame ??
+                                Math.round(s.startSeconds * fps);
+                              const endFrame =
+                                s.endFrame ?? Math.round(s.endSeconds * fps);
+                              return [
+                                {
+                                  ...s,
+                                  id: `${s.id}-a`,
+                                  endSeconds: splitSeconds,
+                                  startFrame,
+                                  endFrame: splitFrame,
+                                },
+                                {
+                                  ...s,
+                                  id: `${s.id}-b`,
+                                  startSeconds: Number(
+                                    ((splitFrame + 1) / fps).toFixed(4),
+                                  ),
+                                  startFrame: splitFrame + 1,
+                                  endFrame,
+                                },
+                              ];
+                            }),
+                          );
+                          message.success(
+                            `已在 F${splitFrame} 将「${target.label}」切分为两段，后一段从 F${splitFrame + 1} 开始`,
+                          );
+                        }}
+                      >
+                        当前帧切分
+                      </Button>
+                      <Select
+                        size="small"
+                        style={{ width: 102 }}
+                        value={markerLevel}
+                        onChange={(v) => setMarkerLevel(v as MarkerLevel)}
+                        options={[
+                          { value: "L2", label: "归属: L2层" },
+                          { value: "L3", label: "归属: L3层" },
+                        ]}
+                      />
+                      <Select
+                        size="small"
+                        style={{ width: 130 }}
+                        value={successAction}
+                        onChange={setSuccessAction}
+                        options={SUCCESS_ACTIONS.map((a) => ({
+                          value: a,
+                          label: a,
+                        }))}
+                      />
                       <Button
                         size="small"
-                        icon={<DeleteOutlined />}
-                        onClick={() => updateSegments(() => [])}
+                        style={{
+                          background: "#16a34a",
+                          borderColor: "#16a34a",
+                          color: "#fff",
+                        }}
+                        icon={<CheckCircleOutlined />}
+                        onClick={() => markFrame("success")}
                       >
-                        清空轨道
+                        标记 {markerLevel} 成功帧
                       </Button>
-                    )}
-                  </Space>
-                </Space>
-        </div>
-
-        {/* 多轨道时间轴 */}
-        <div style={{ marginTop: 12 }}>
-                {/* 轨道显示勾选栏（L2/L3 成败帧轨道默认隐藏，可随时勾选） */}
-                <div
-                  style={{
-                    marginTop: 12,
-                    marginBottom: 10,
-                    padding: "6px 10px",
-                    background: "#f8fafc",
-                    borderRadius: 6,
-                    border: "1px dashed #cbd5e1",
-                  }}
-                >
-                  <Space wrap size={8}>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      轨道显示勾选（L2/L3
-                      成功/失败帧轨道默认隐藏，勾选即展开）：
-                    </Typography.Text>
-                    <Checkbox.Group
-                      value={visibleTracks}
-                      onChange={(vals) => setVisibleTracks(vals as TrackKey[])}
-                      options={TRACK_LANE_DEFS.map((l) => ({
-                        label: l.label,
-                        value: l.key,
-                      }))}
-                    />
+                      <Select
+                        size="small"
+                        style={{ width: 130 }}
+                        value={failureReason}
+                        onChange={setFailureReason}
+                        options={FAILURE_REASONS.map((r) => ({
+                          value: r,
+                          label: r,
+                        }))}
+                      />
+                      <Button
+                        size="small"
+                        danger
+                        type="primary"
+                        icon={<CloseCircleOutlined />}
+                        onClick={() => markFrame("failure")}
+                      >
+                        标记 {markerLevel} 失败帧
+                      </Button>
+                      {segments.length > 0 && (
+                        <Button
+                          size="small"
+                          icon={<DeleteOutlined />}
+                          onClick={() => updateSegments(() => [])}
+                        >
+                          清空轨道
+                        </Button>
+                      )}
+                    </Space>
                   </Space>
                 </div>
 
-                {/* 5. 全独立可视化多轨道拖拽标注时间轴 */}
-                <MultiTrackTimelineEditor
-                  durationSeconds={durationSeconds}
-                  fps={fps}
-                  playheadSeconds={playheadSeconds}
-                  visibleTracks={visibleTracks}
-                  segments={segments}
-                  atomicSkills={atomicSkills}
-                  compositeSkills={compositeSkills}
-                  onSeek={(sec) => {
-                    setPlaying(false);
-                    setPlayheadSeconds(sec);
-                  }}
-                  onAddSegment={(item) =>
-                    updateSegments((prev) => [...prev, item])
-                  }
-                  onUpdateSegment={(item) =>
-                    updateSegments((prev) =>
-                      prev.map((s) => (s.id === item.id ? item : s)),
-                    )
-                  }
-                  onDeleteSegment={(id) =>
-                    updateSegments((prev) => prev.filter((s) => s.id !== id))
-                  }
-                />
-          </div>
-        ),
-      },
-    ]}
+                {/* 多轨道时间轴 */}
+                <div style={{ marginTop: 12 }}>
+                  {/* 轨道显示勾选栏（L2/L3 成败帧轨道默认隐藏，可随时勾选） */}
+                  <div
+                    style={{
+                      marginTop: 12,
+                      marginBottom: 10,
+                      padding: "6px 10px",
+                      background: "#f8fafc",
+                      borderRadius: 6,
+                      border: "1px dashed #cbd5e1",
+                    }}
+                  >
+                    <Space wrap size={8}>
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 12 }}
+                      >
+                        轨道显示勾选（L2/L3
+                        成功/失败帧轨道默认隐藏，勾选即展开）：
+                      </Typography.Text>
+                      <Checkbox.Group
+                        value={visibleTracks}
+                        onChange={(vals) =>
+                          setVisibleTracks(vals as TrackKey[])
+                        }
+                        options={TRACK_LANE_DEFS.map((l) => ({
+                          label: l.label,
+                          value: l.key,
+                        }))}
+                      />
+                    </Space>
+                  </div>
+
+                  {/* 5. 全独立可视化多轨道拖拽标注时间轴 */}
+                  <MultiTrackTimelineEditor
+                    durationSeconds={durationSeconds}
+                    fps={fps}
+                    playheadSeconds={playheadSeconds}
+                    visibleTracks={visibleTracks}
+                    segments={segments}
+                    atomicSkills={atomicSkills}
+                    compositeSkills={compositeSkills}
+                    onSeek={(sec) => {
+                      setPlaying(false);
+                      setPlayheadSeconds(sec);
+                    }}
+                    onAddSegment={(item) =>
+                      updateSegments((prev) => [...prev, item])
+                    }
+                    onUpdateSegment={(item) =>
+                      updateSegments((prev) =>
+                        prev.map((s) => (s.id === item.id ? item : s)),
+                      )
+                    }
+                    onDeleteSegment={(id) =>
+                      updateSegments((prev) => prev.filter((s) => s.id !== id))
+                    }
+                  />
+                </div>
+              </div>
+            ),
+          },
+        ]}
       />
     </Card>
   );
