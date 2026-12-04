@@ -6,12 +6,17 @@
 
 DDP 采用模块化单体架构，把设备与采集、数据接入、Episode、标注、质量、Dataset、训练交付、模型评测和数据需求回流纳入同一条可审计链路。项目当前以本地开发、真实公开数据验证和工程闭环为主。
 
+- GitHub：<https://github.com/hualei1234567/ddp>
+- 在线工作台：<https://ddp-web.pages.dev/>
+
+> 在线页面用于访问工作台；当前数据库、对象存储与业务数据全部落在本机。Cloudflare Pages 与临时访问通道不代表数据已托管到云服务器。
+
 ## 当前状态
 
 - 阶段 0–6（V1.0）与 N0–N9（V2.0）已实现并完成本地验收。
 - V2.1 正在按风险与优先级进行增量迭代，持续补齐真实格式接入、Processing Pipeline 和真实数据证据。
-- 本地 Docker Compose 栈可运行；数据库迁移当前到 `0068`。
-- staging 部署为 **BLOCKED**：目标环境尚不可达，未执行 staging 或生产发布。
+- 本地 Docker Compose 栈可运行；数据库迁移以仓库当前 Alembic head 为准。
+- Cloudflare Pages 工作台已可访问；当前不管理 staging / production 云端分层，数据平面保持本机部署。
 - 真实机器人硬件在环验证为 **BLOCKED**：公开数据不能替代现场序列号、固件、标定和物理时钟验证。
 
 状态统一使用以下口径：
@@ -32,6 +37,21 @@ DDP 采用模块化单体架构，把设备与采集、数据接入、Episode、
 - [V2.1 Backlog](docs/roadmap/v2.1/n0/v2.1-backlog.md)
 - [V2.1 风险清单](docs/roadmap/v2.1/n0/risk-list.md)
 - [N0–N9 项目最终报告](docs/roadmap/next-stage-v2/audit/N0-N9-项目最终报告-2026-11-17.md)
+
+## 真实公开数据验收
+
+当前已用 Hugging Face 公开数据集 `lerobot/aloha_static_coffee` 完成本机四视角真实媒体闭环：
+
+| 验收项 | 结果 |
+|---|---|
+| Episode | `289ec98d-e199-4ce2-937e-9c171e99667e` |
+| 数据集 | `lerobot/aloha_static_coffee` |
+| 视角 | `cam_head`、`cam_wrist_left`、`cam_wrist_right`、`cam_third_person` |
+| 媒体响应 | 四路 Range 均返回 `206 video/mp4` |
+| 帧索引 | `1808`，decoded `1808`，normalized `1808`，failed `0` |
+| 标注准入 | Episode `READY / PASS`，样本集已 `SNAPSHOTTED`，验收任务已 `ASSIGNED` |
+
+这组证据只代表本机公开数据链路已验证，不代表真实机器人硬件、物理时钟同步或云端数据托管已经完成。
 
 ## 核心能力
 
