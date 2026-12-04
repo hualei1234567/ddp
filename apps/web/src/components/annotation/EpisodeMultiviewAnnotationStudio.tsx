@@ -448,51 +448,39 @@ export default function EpisodeMultiviewAnnotationStudio({
     >
       <Collapse
         size="small"
-        defaultActiveKey={["media"]}
+        defaultActiveKey={["episode-multiview"]}
         items={[
           {
-            key: "media",
-            label: "媒体审看",
+            key: "episode-multiview",
+            label: "Episode 多视角",
             children: (
-              <>
-                {/* Hugging Face 真机多视角视频；没有真实视频时明确展示空态。 */}
-                {mediaLoading ? (
-                  <Typography.Text type="secondary">
-                    正在读取真实多视角视频地址…
-                  </Typography.Text>
-                ) : mediaError ? (
-                  <Typography.Text type="danger">
-                    真实媒体读取失败：{mediaError}
-                  </Typography.Text>
-                ) : (
-                  <RealMultiviewVideoGrid
-                    streams={media?.streams ?? []}
-                    layout={layout}
-                    playing={playing}
-                    playbackRate={playbackRate}
-                    playheadSeconds={playheadSeconds}
-                    durationSeconds={durationSeconds}
-                    onTimeChange={setPlayheadSeconds}
-                    onDurationChange={setMediaDurationSeconds}
-                    onPlayingChange={setPlaying}
-                  />
-                )}
-              </>
-            ),
-          },
-        ]}
-      />
+              <div>
+        {/* Hugging Face 真机多视角视频；没有真实视频时明确展示空态。 */}
+        {mediaLoading ? (
+          <Typography.Text type="secondary">
+            正在读取真实多视角视频地址…
+          </Typography.Text>
+        ) : mediaError ? (
+          <Typography.Text type="danger">
+            真实媒体读取失败：{mediaError}
+          </Typography.Text>
+        ) : (
+          <RealMultiviewVideoGrid
+            streams={media?.streams ?? []}
+            layout={layout}
+            playing={playing}
+            playbackRate={playbackRate}
+            playheadSeconds={playheadSeconds}
+            durationSeconds={durationSeconds}
+            onTimeChange={setPlayheadSeconds}
+            onDurationChange={setMediaDurationSeconds}
+            onPlayingChange={setPlaying}
+          />
+        )}
 
-      <Collapse
-        size="small"
-        defaultActiveKey={["playback"]}
-        items={[
-          {
-            key: "playback",
-            label: "播放控制与打点",
-            children: (
-              <>
-                {/* 实时 Scrubbing 播放进度拖动条 */}
+        {/* 播放控制与打点 */}
+        <div style={{ marginTop: 12 }}>
+          {/* 实时 Scrubbing 播放进度拖动条 */}
                 <div
                   style={{
                     marginTop: 10,
@@ -711,21 +699,10 @@ export default function EpisodeMultiviewAnnotationStudio({
                     )}
                   </Space>
                 </Space>
-              </>
-            ),
-          },
-        ]}
-      />
+        </div>
 
-      <Collapse
-        size="small"
-        defaultActiveKey={["timeline"]}
-        items={[
-          {
-            key: "timeline",
-            label: "多轨道时间轴",
-            children: (
-              <>
+        {/* 多轨道时间轴 */}
+        <div style={{ marginTop: 12 }}>
                 {/* 轨道显示勾选栏（L2/L3 成败帧轨道默认隐藏，可随时勾选） */}
                 <div
                   style={{
@@ -778,10 +755,10 @@ export default function EpisodeMultiviewAnnotationStudio({
                     updateSegments((prev) => prev.filter((s) => s.id !== id))
                   }
                 />
-              </>
-            ),
-          },
-        ]}
+          </div>
+        ),
+      },
+    ]}
       />
     </Card>
   );
