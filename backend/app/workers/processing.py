@@ -68,7 +68,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import bind_trace, configure_logging, trace_from_event_payload
 from app.domain.episodes.segmentation_rules import build_segmentation_rule_registry
 from app.domain.identity.models import ProjectScope
-from app.domain.processing.enums import ProcessingRunStatus
+from app.domain.processing.enums import ProcessingRunStatus, ProcessingStage
 from app.domain.processing.errors import (
     InvalidStateTransitionError,
     ResourceNotFoundError,
@@ -81,6 +81,7 @@ from app.infrastructure.processing.metadata_documents import (
 )
 from app.infrastructure.processing.video_adapter import (
     FfprobeVideoDecoder,
+    PngFrameMaterializer,
     RawAssetVideoResolver,
 )
 from app.infrastructure.repositories.annotation_results import (
@@ -169,11 +170,17 @@ class ProcessingRunWorker:
         self._settings = settings
         # 存储适配器按 Worker 进程复用：boto3 client 构造会读配置，每事件重建
         # 既浪费也放大连接抖动。仅在调用方未注入时才构造，测试可完全替换。
+        storage = None
         if inspector is None or reader is None or artifacts is None:
             storage = S3MultipartStorage(settings)
             inspector = inspector or S3InputObjectInspector(storage)
             reader = reader or S3InputObjectReader(storage)
             artifacts = artifacts or S3StageArtifactStore(storage)
+        self._frame_artifacts = (
+            S3StageArtifactStore(storage, content_type="image/png")
+            if storage is not None
+            else artifacts
+        )
         self._inspector = inspector
         self._reader = reader
         self._artifacts = artifacts
@@ -387,6 +394,12 @@ class ProcessingRunWorker:
         video_decoder = FfprobeVideoDecoder(
             self._reader,
             max_object_bytes=self._settings.processing_metadata_max_object_bytes,
+            materializer=PngFrameMaterializer(
+                self._frame_artifacts,
+                max_frame_bytes=self._settings.processing_video_max_frame_bytes,
+                timeout_seconds=self._settings.processing_video_frame_timeout_seconds,
+                budget_seconds=self._settings.processing_video_decode_budget_seconds,
+            ),
         )
         video_decode = VideoDecodeHandler(
             session,
@@ -414,6 +427,7 @@ class ProcessingRunWorker:
             session,
             # 阶段产物登记进一等目录（V31-016）；``output_refs`` 退化为兼容投影。
             artifacts=artifact_catalog,
+            stage_compensations={ProcessingStage.VIDEO_DECODE: video_decode},
         )
 
     def _force_fail(

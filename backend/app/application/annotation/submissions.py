@@ -15,6 +15,7 @@ from app.application.annotation.commands import NewAnnotationSubmission
 from app.application.annotation.episode_status_projection import (
     project_submission_status,
 )
+from app.application.annotation.frame_ports import VideoFrameDirectory
 from app.application.annotation.idempotency import IdempotencyGuard, validate_key
 from app.application.annotation.lineage import AnnotationLineageWriteError
 from app.application.annotation.ports import (
@@ -55,6 +56,12 @@ from app.domain.annotation.errors import (
     SubmissionNotEditableError,
     SubmissionSchemaMismatchError,
     VersionConflictError,
+)
+from app.domain.annotation.frame_spans import (
+    assert_no_frame_overlap,
+    frame_time_range,
+    normalize_frame_span,
+    policy_allows_frame_overlap,
 )
 from app.domain.annotation.review_policy import ReviewPolicy
 from app.domain.annotation.schema import AnnotationSchema, compute_schema_sha256
@@ -137,6 +144,7 @@ class AnnotationSubmissionUseCases:
         uow: UnitOfWork,
         quality_checks: QualityCheckRunner | None = None,
         progress: AnnotationProgressRefresher | None = None,
+        video_frames: VideoFrameDirectory | None = None,
     ) -> None:
         self._submissions = submissions
         self._records = records
@@ -149,6 +157,7 @@ class AnnotationSubmissionUseCases:
         self._sample_sets = sample_sets
         self._schemas = schemas
         self._episodes = episodes
+        self._video_frames = video_frames
         # 进度投影：任务 approved_items 与批次计数都从提交事实重算。
         # None 只在纯领域测试装配里出现；生产装配必须传入。
         self._progress = progress
@@ -275,6 +284,12 @@ class AnnotationSubmissionUseCases:
             schema=schema,
             payload=command.records,
             now=now,
+        )
+        self._validate_frame_records(
+            scope,
+            records,
+            task.quality_policy,
+            excluded_submission_id=latest.submission_id if latest is not None else None,
         )
         submission = AnnotationSubmission(
             submission_id=submission_id,
@@ -698,6 +713,12 @@ class AnnotationSubmissionUseCases:
         if compute_records_digest(tuple(records)) != submission.records_digest:
             raise DomainValidationError("提交 records_digest 校验失败")
         definitions = tuple(schema.labels)
+        self._validate_frame_records(
+            scope,
+            tuple(records),
+            task.quality_policy,
+            excluded_submission_id=submission.submission_id,
+        )
         for record in records:
             validate_record_labels(record, definitions)
         # V4.1 FR-016/017：整个 Submission 视角的层级包含校验（跨 record
@@ -804,14 +825,45 @@ class AnnotationSubmissionUseCases:
             raise DomainValidationError("提交至少需要一条标注记录")
         episode_ids = tuple(_as_uuid(item.get("episode_id"), "episode_id") for item in payload)
         bounds = self._episodes.episode_bounds(scope, episode_ids=episode_ids)
+        present_episode_ids = {
+            item.episode_id for item in self._episodes.list_by_ids(scope, episode_ids=episode_ids)
+        }
         allowed_items = set(batch.item_refs)
+        sample_set = self._sample_sets.get(scope, task.sample_set_id)
+        if sample_set is None or not sample_set.is_snapshotted:
+            raise SubmissionNotEditableError("任务样本集快照不可用")
+        snapshot_versions = {ref.episode_id: ref.episode_version for ref in sample_set.episode_refs}
+        if not allowed_items.issubset(snapshot_versions):
+            raise SubmissionNotEditableError("批次引用已偏离任务样本集快照")
         records: list[AnnotationRecord] = []
         definitions = tuple(schema.labels)
         for item, episode_id in zip(payload, episode_ids, strict=True):
-            if allowed_items and episode_id not in allowed_items:
+            if episode_id not in allowed_items:
                 raise DomainValidationError("标注 Episode 不属于当前批次")
-            if bounds and episode_id not in bounds:
+            if episode_id not in present_episode_ids:
                 raise ResourceNotFoundError("Episode", episode_id)
+            frame_span = normalize_frame_span(item.get("frame_span"))
+            time_range = item.get("time_range")
+            if frame_span is not None:
+                if self._video_frames is None:
+                    raise DomainValidationError("服务端帧目录不可用，拒绝按帧标注")
+                start_pts, next_pts = self._video_frames.span_pts(
+                    scope,
+                    episode_id=episode_id,
+                    episode_version=item.get("episode_version", 1),
+                    stream_id=frame_span["stream_id"],
+                    start_frame=frame_span["start_frame"],
+                    end_frame=frame_span["end_frame"],
+                )
+                derived = frame_time_range(start_pts, next_pts)
+                if time_range is not None and (
+                    not isinstance(time_range, Mapping)
+                    or time_range.get("start_time_ns") != derived["start_time_ns"]
+                    or time_range.get("end_time_ns") != derived["end_time_ns"]
+                    or time_range.get("time_domain", "UTC") != "UTC"
+                ):
+                    raise DomainValidationError("客户端时间区间与服务端帧 PTS 不一致")
+                time_range = derived
             record = AnnotationRecord(
                 annotation_id=uuid4(),
                 annotation_lineage_id=_as_uuid(
@@ -827,7 +879,8 @@ class AnnotationSubmissionUseCases:
                 schema_id=schema.schema_id,
                 schema_version=schema.schema_version,
                 status=AnnotationRecordStatus.DRAFT,
-                time_range=item.get("time_range"),
+                time_range=time_range,
+                frame_span=frame_span,
                 labels=tuple(item.get("labels") or ()),
                 evidence_refs=tuple(item.get("evidence_refs") or ()),
                 supersedes_id=item.get("supersedes_id"),
@@ -836,7 +889,12 @@ class AnnotationSubmissionUseCases:
                 created_by=scope.actor_id,
                 updated_by=scope.actor_id,
             )
-            self._validate_record_bounds(record, bounds.get(episode_id))
+            expected_version = snapshot_versions.get(episode_id)
+            if expected_version is None:
+                raise DomainValidationError("标注 Episode 不属于任务样本集快照")
+            if record.episode_version != expected_version:
+                raise DomainValidationError("标注 Episode 版本与任务样本集快照不一致")
+            record.validate_episode_bounds(bounds.get(episode_id))
             validate_record_labels(record, definitions)
             records.append(record)
         # V4.1 FR-016/017：创建路径同样按整个提交视角校验层级包含
@@ -844,17 +902,65 @@ class AnnotationSubmissionUseCases:
         validate_submission_records(tuple(records), definitions)
         return tuple(records)
 
-    def _validate_record_bounds(
+    def _validate_frame_records(
         self,
-        record: AnnotationRecord,
-        bounds: tuple[int, int] | None,
+        scope: ProjectScope,
+        records: tuple[AnnotationRecord, ...],
+        policy: Mapping[str, object],
+        *,
+        excluded_submission_id: UUID | None,
     ) -> None:
-        if bounds is None or record.time_range is None:
+        framed = sorted(
+            (record for record in records if record.frame_span is not None),
+            key=lambda record: (str(record.episode_id), str(record.frame_span["stream_id"])),
+        )
+        if not framed:
             return
-        start = int(record.time_range["start_time_ns"])
-        end = int(record.time_range["end_time_ns"])
-        if start < bounds[0] or end > bounds[1]:
-            raise DomainValidationError("标注时间片段超出 Episode 范围")
+        if self._video_frames is None:
+            raise DomainValidationError("服务端帧目录不可用，拒绝按帧标注")
+        bounds = self._episodes.episode_bounds(
+            scope, episode_ids=tuple({record.episode_id for record in framed})
+        )
+        allow_overlap = policy_allows_frame_overlap(policy)
+        seen: dict[UUID, list[Mapping[str, object]]] = {}
+        existing: dict[UUID, tuple[Mapping[str, object], ...]] = {}
+        active = {
+            AnnotationSubmissionStatus.DRAFT,
+            AnnotationSubmissionStatus.SUBMITTED,
+            AnnotationSubmissionStatus.IN_REVIEW,
+            AnnotationSubmissionStatus.ESCALATED,
+            AnnotationSubmissionStatus.ARBITRATING,
+        }
+        for record in framed:
+            span = record.frame_span
+            start, end = self._video_frames.span_pts(
+                scope,
+                episode_id=record.episode_id,
+                episode_version=record.episode_version,
+                stream_id=span["stream_id"],
+                start_frame=span["start_frame"],
+                end_frame=span["end_frame"],
+            )
+            if record.time_range != frame_time_range(start, end):
+                raise DomainValidationError("标注时间片段与服务端帧事实已漂移")
+            record.validate_episode_bounds(bounds.get(record.episode_id))
+            if record.episode_id not in existing:
+                candidates = self._records.list_for_episode(scope, record.episode_id, limit=2001)
+                if len(candidates) >= 2001:
+                    raise DomainValidationError("Episode 标注记录超出重叠校验上限")
+                existing[record.episode_id] = tuple(
+                    other.frame_span
+                    for other in candidates
+                    if other.frame_span is not None
+                    and other.task_id == record.task_id
+                    and other.submission_id != excluded_submission_id
+                    and (submission := self._submissions.get(scope, other.submission_id))
+                    is not None
+                    and submission.status in active
+                )
+            previous = tuple(seen.get(record.episode_id, ())) + existing[record.episode_id]
+            assert_no_frame_overlap(span, previous, allow_overlap=allow_overlap)
+            seen.setdefault(record.episode_id, []).append(span)
 
     def _get_assignment(self, scope: ProjectScope, assignment_id: UUID):
         assignment = self._assignments.get(scope, assignment_id)

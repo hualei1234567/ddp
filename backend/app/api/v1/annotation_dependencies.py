@@ -79,6 +79,7 @@ from app.infrastructure.repositories.annotation_tasks import SqlAnnotationTaskRe
 from app.infrastructure.repositories.annotation_token_usage import SqlTokenUsageRecorder
 from app.infrastructure.repositories.lineage import SqlLineageRepository
 from app.infrastructure.repositories.semantic_dedup import SqlSemanticDedupRepository
+from app.infrastructure.repositories.video_frames import SqlVideoFrameRepository
 from app.infrastructure.repositories.webhook_outbound_wiring import (
     OutboundRegisteringOutbox,
 )
@@ -260,6 +261,7 @@ def get_annotation_use_cases(
             outbox,
             idempotency,
             session,
+            episodes=episodes,
         ),
         assignments=AnnotationAssignmentUseCases(
             tasks_repo,
@@ -296,6 +298,9 @@ def get_annotation_use_cases(
             session,
             quality_checks,
             progress=progress,
+            video_frames=SqlVideoFrameRepository(
+                session, max_span_frames=settings.annotation_max_span_frames
+            ),
         ),
         reviews=reviews_use_cases,
         arbitrations=arbitrations_use_cases,

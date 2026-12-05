@@ -97,6 +97,14 @@ class AnnotationArbitrationVoteRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=2000)
 
 
+class FrameSpanOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stream_id: str = Field(min_length=1, max_length=128)
+    start_frame: int = Field(ge=0)
+    end_frame: int = Field(ge=0)
+
+
 class AnnotationRecordOut(BaseModel):
     annotation_id: UUID
     annotation_lineage_id: UUID
@@ -110,6 +118,7 @@ class AnnotationRecordOut(BaseModel):
     schema_version: int
     status: str
     time_range: dict[str, object] | None
+    frame_span: FrameSpanOut | None
     labels: list[dict[str, object]]
     evidence_refs: list[dict[str, object]]
     record_sha256: str
@@ -149,6 +158,7 @@ class AnnotationRecordOut(BaseModel):
             schema_version=record.schema_version,
             status=_value(record.status),
             time_range=dict(record.time_range) if record.time_range is not None else None,
+            frame_span=dict(record.frame_span) if record.frame_span is not None else None,
             labels=[
                 item.redacted_payload() if redact_labels else item.to_payload()
                 for item in record.labels

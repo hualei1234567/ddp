@@ -182,4 +182,66 @@ describe("标注工作台主体状态", () => {
     });
     expect(html).toContain("没有可标注的 Episode");
   });
+
+  it("默认展示服务端样本集来源分类，不把 REAL 冒充外部来源实体", () => {
+    const html = render();
+    expect(html).toContain("服务端样本集分类");
+    expect(html).toContain("REAL");
+    expect(html).toContain("外部来源实体：当前工作台未提供，请查看血缘");
+    expect(html).not.toContain("数据来源为 UNKNOWN");
+  });
+
+  it("UNKNOWN 与来源部分失败保持显式语义", () => {
+    const unknownHtml = render({
+      data: {
+        ...workbenchDataFixture,
+        sampleSet: {
+          ...workbenchDataFixture.sampleSet!,
+          data_source: "UNKNOWN",
+        },
+      },
+      dataSource: "UNKNOWN",
+    });
+    expect(unknownHtml).toContain("数据来源为 UNKNOWN");
+    expect(unknownHtml).toContain("不能将 UNKNOWN 视为 REAL");
+
+    const partialHtml = render({
+      data: { ...workbenchDataFixture, sampleSet: null },
+      partialErrors: [
+        {
+          scope: "标注样本集",
+          error: new ApiError({
+            kind: "http",
+            status: 503,
+            code: "sample_set_unavailable",
+            message: "样本集不可用",
+          }),
+        },
+      ],
+      dataSource: "UNKNOWN",
+    });
+    expect(partialHtml).toContain("数据来源事实暂不可用");
+    expect(partialHtml).toContain("sample_set_unavailable");
+  });
+
+  it("Episode 标题同时展示 code、完整 ID/谱系 ID 与版本", () => {
+    const episode = workbenchDataFixture.episodes[0]!;
+    const html = render();
+    expect(html).toContain(episode.code);
+    expect(html).toContain(`复制Episode ID`);
+    expect(html).toContain(episode.episode_id.slice(0, 8));
+    expect(html).toContain(`复制Episode 谱系 ID`);
+    expect(html).toContain(episode.episode_lineage_id.slice(0, 8));
+    expect(html).toContain(`v${episode.episode_version}`);
+  });
+
+  it("Episode code 为空时显示明确占位而不截断 UUID 充当业务编号", () => {
+    const html = render({
+      data: {
+        ...workbenchDataFixture,
+        episodes: [{ ...workbenchDataFixture.episodes[0]!, code: "" }],
+      },
+    });
+    expect(html).toContain("code 未返回");
+  });
 });

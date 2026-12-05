@@ -51,6 +51,14 @@ describe("标注响应严格解析", () => {
     expect(sampleSet.status).toBe("SNAPSHOTTED");
   });
 
+  it("样本集 UNKNOWN 来源分类原样保留，不伪造 REAL", () => {
+    const sampleSet = parseAnnotationSampleSet({
+      ...annotationSampleSetFixture,
+      data_source: "UNKNOWN",
+    });
+    expect(sampleSet.data_source).toBe("UNKNOWN");
+  });
+
   it("解析任务进度与缺失语义", () => {
     const task = parseAnnotationTask(annotationTaskFixture);
     expect(task.progress.missing_semantics).toBe("NONE");

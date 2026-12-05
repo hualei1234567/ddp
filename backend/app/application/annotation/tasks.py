@@ -347,6 +347,11 @@ class AnnotationTaskUseCases:
         assert_task_action(current.status, action_name)
         reason = _reason(payload)
         self._check_preconditions(scope, current, action_name, payload)
+        admin_self_approval = (
+            action_name == AnnotationTaskAction.APPROVE.value
+            and current.created_by == scope.actor_id
+            and scope.is_platform_admin
+        )
 
         updated = replace(
             current.apply_action(action_name, reason=reason, now=now),
@@ -377,7 +382,10 @@ class AnnotationTaskUseCases:
             to_status=saved.status.value,
             reason=reason,
             request_id=request_id,
-            details={"cascade_count": cascade},
+            details={
+                "cascade_count": cascade,
+                "admin_self_approval": admin_self_approval,
+            },
             event_type="annotation.task.status_changed",
             event_payload={
                 "task_id": str(saved.task_id),
@@ -385,6 +393,7 @@ class AnnotationTaskUseCases:
                 "to_status": saved.status.value,
                 "action": action_name,
                 "cascade_count": cascade,
+                "admin_self_approval": admin_self_approval,
                 "version": saved.version,
             },
             occurred_at=now,
@@ -439,7 +448,11 @@ class AnnotationTaskUseCases:
             or schema.schema_sha256 != task.schema_sha256
         ):
             raise SchemaSnapshotMismatchError("任务冻结的 Schema 快照与当前版本不一致")
-        if action == AnnotationTaskAction.APPROVE.value and task.created_by == scope.actor_id:
+        if (
+            action == AnnotationTaskAction.APPROVE.value
+            and task.created_by == scope.actor_id
+            and not scope.is_platform_admin
+        ):
             raise ForbiddenOperationError("任务创建人不得审批自己的任务")
         if action == AnnotationTaskAction.ASSIGN.value:
             assignments = self._assignments.list_active_for_task(scope, task_id=task.task_id)

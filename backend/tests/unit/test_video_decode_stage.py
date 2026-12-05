@@ -10,12 +10,16 @@
 
 from __future__ import annotations
 
+import hashlib
+import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from app.application.processing.ports import ObjectInspectionError
 from app.application.processing.stages import StageFailure
 from app.application.processing.video_decode_stage import (
     DecodedFrame,
@@ -24,8 +28,11 @@ from app.application.processing.video_decode_stage import (
 from app.domain.identity.models import ProjectScope
 from app.domain.processing.steps import ProcessingStepStatus
 from app.infrastructure.db.models.video_frame import VideoFrameModel
+from app.infrastructure.processing.video_adapter import PngFrameMaterializer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from tests.unit.processing_stage_support import FakeArtifactStore
 
 NOW = datetime(2026, 11, 28, 2, 0, tzinfo=UTC)
 
@@ -43,6 +50,7 @@ class FakeDecoder:
         asset_id: object,
         storage_reference: str,
         stream_id: str,
+        project_id: object | None = None,
     ) -> tuple[DecodedFrame, ...]:
         self.calls.append(
             {
@@ -52,6 +60,12 @@ class FakeDecoder:
             }
         )
         return self.frames
+
+    def abort(self) -> None:
+        pass
+
+    def finish(self) -> None:
+        pass
 
 
 def _frames() -> tuple[DecodedFrame, ...]:
@@ -353,3 +367,72 @@ def test_partial_or_non_sha256_lineage_fails_closed(
     with pytest.raises(StageFailure, match="64 位小写"):
         handler(_context(_FakeRun((asset_id,)), project.id))
     assert session.scalars(select(VideoFrameModel)).all() == []
+
+
+def test_materialized_png_hash_replay_and_partial_cleanup(monkeypatch, tmp_path: Path) -> None:
+    from app.infrastructure.processing import video_adapter
+
+    frame_bytes = b"\x89PNG\r\n\x1a\n" + "实际帧内容".encode()
+    monkeypatch.setattr(video_adapter.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
+
+    def fake_ffmpeg(argv, **_kwargs):
+        assert isinstance(argv, list) and "-vf" in argv and "-fs" in argv
+        Path(argv[-1]).write_bytes(frame_bytes)
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(video_adapter.subprocess, "run", fake_ffmpeg)
+    storage = FakeArtifactStore()
+    materializer = PngFrameMaterializer(
+        storage, max_frame_bytes=100, timeout_seconds=2, budget_seconds=10
+    )
+    frames = (replace(_frames()[0], index=0), replace(_frames()[0], index=1))
+    project_id, asset_id = uuid4(), uuid4()
+    params = {"project_id": project_id, "asset_id": asset_id, "stream_id": "front"}
+    result = materializer.materialize(tmp_path / "source.mp4", frames, **params)
+    assert result[0].frame_hash == hashlib.sha256(frame_bytes).hexdigest()
+    assert storage.read_bytes(result[0].frame_object_ref, max_bytes=100) == frame_bytes
+    materializer.finish()
+    again = materializer.materialize(tmp_path / "source.mp4", frames, **params)
+    assert again == result
+    assert len(storage.put_calls) == 2
+
+    class FailingStore(FakeArtifactStore):
+        def put_bytes(self, object_key: str, data: bytes) -> None:
+            if object_key.endswith("/1.png"):
+                raise ObjectInspectionError("对象写入失败")
+            super().put_bytes(object_key, data)
+
+    failed = FailingStore()
+    materializer = PngFrameMaterializer(
+        failed, max_frame_bytes=100, timeout_seconds=2, budget_seconds=10
+    )
+    with pytest.raises(ObjectInspectionError, match="对象写入失败"):
+        materializer.materialize(tmp_path / "source.mp4", frames, **params)
+    materializer.abort()
+    assert failed.keys() == []
+
+    storage.put_bytes(result[0].frame_object_ref, b"\x89PNG\r\n\x1a\nchanged")
+    materializer = PngFrameMaterializer(
+        storage, max_frame_bytes=100, timeout_seconds=2, budget_seconds=10
+    )
+    with pytest.raises(StageFailure, match="内容与当前视频不一致"):
+        materializer.materialize(tmp_path / "source.mp4", frames, **params)
+
+    class ReadbackFailure(FakeArtifactStore):
+        def read_bytes(self, object_key: str, *, max_bytes: int) -> bytes:
+            if object_key in self._objects:
+                raise ObjectInspectionError("回读失败")
+            return super().read_bytes(object_key, max_bytes=max_bytes)
+
+    unreadable = ReadbackFailure()
+    materializer = PngFrameMaterializer(
+        unreadable, max_frame_bytes=100, timeout_seconds=2, budget_seconds=10
+    )
+    with pytest.raises(ObjectInspectionError, match="回读失败"):
+        materializer.materialize(tmp_path / "source.mp4", frames, **params)
+    materializer.abort()
+    assert unreadable.keys() == []
+
+    monkeypatch.setattr(video_adapter.shutil, "which", lambda _name: None)
+    with pytest.raises(StageFailure, match="缺少 ffmpeg"):
+        materializer.materialize(tmp_path / "source.mp4", frames, **params)

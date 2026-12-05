@@ -123,14 +123,24 @@ class ProjectScope:
 
     ``actor_id`` 来自服务端认证后的 :class:`ProjectContext`，
     仓储必须据此写入 ``created_by`` / ``updated_by``，不接受调用方另行传入。
+    ``platform_role`` 保留平台级授权信息，供需要区分管理员特权的用例使用。
     """
 
     project_id: UUID
     actor_id: UUID
+    platform_role: PlatformRole = PlatformRole.MEMBER
+
+    @property
+    def is_platform_admin(self) -> bool:
+        return self.platform_role is PlatformRole.ADMIN
 
     @classmethod
     def from_context(cls, context: ProjectContext) -> ProjectScope:
-        return cls(project_id=context.project_id, actor_id=context.actor_id)
+        return cls(
+            project_id=context.project_id,
+            actor_id=context.actor_id,
+            platform_role=context.platform_role,
+        )
 
     def ensure(self, project_id: UUID) -> None:
         if project_id != self.project_id:

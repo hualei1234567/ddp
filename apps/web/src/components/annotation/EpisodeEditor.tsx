@@ -204,7 +204,7 @@ export default function EpisodeEditor({
       data-testid="episode-editor"
       title={
         <Space wrap>
-          <span>{episode.code}</span>
+          <span>{episode.code?.trim() || "code 未返回"}</span>
           <Typography.Text type="secondary">
             Episode v{episode.episode_version}
           </Typography.Text>

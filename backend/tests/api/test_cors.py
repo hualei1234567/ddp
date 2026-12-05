@@ -78,6 +78,29 @@ def test_explicit_allowlist_allows_preflight(
     assert response.headers["access-control-allow-origin"] == _ALLOWED_ORIGIN
 
 
+def test_preflight_allows_write_request_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _client(monkeypatch, cors_allowed_origins=[_ALLOWED_ORIGIN])
+
+    response = client.options(
+        "/api/v1/platform/meta",
+        headers={
+            "Origin": _ALLOWED_ORIGIN,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": (
+                "authorization,content-type,idempotency-key,x-request-id"
+            ),
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == _ALLOWED_ORIGIN
+    allowed_headers = response.headers["access-control-allow-headers"].lower()
+    assert "idempotency-key" in allowed_headers
+    assert "if-match" in allowed_headers
+
+
 def test_allowlist_is_exact_match(monkeypatch: pytest.MonkeyPatch) -> None:
     client = _client(monkeypatch, cors_allowed_origins=[_ALLOWED_ORIGIN])
 

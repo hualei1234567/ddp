@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DDP API
-  version: 1.47.0
+  version: 1.48.0
   description: |
     DDP（Embodied AI Data Platform）HTTP API 契约。
 
@@ -14,6 +14,8 @@ info:
     - 阶段 2 冻结版本为 `ddp.stage2/1.0.0`（DDP-312，v1.0 FROZEN）。
     - 阶段 3 冻结版本为 `ddp.stage3/1.0.0`（DDP-323）；冻结端点矩阵、错误码与
       `If-Match`/`Idempotency-Key` 规则见 `docs/architecture/阶段3-契约冻结-v1.0.md`。
+    - `1.48.0` 在冻结基线之外兼容扩展标注记录 `frame_span`（同轨闭区间帧定位）；
+      服务端以归一化帧 PTS 派生半开纳秒 `time_range`，新增迁移 0095，旧记录摘要不变。
     - `1.2.0` 在 `1.1.0` 基础上**增量加入阶段 4 数据集与训练支撑已实现端点**：Dataset /
       DatasetVersion / DatasetItem、去重·划分·泄漏·质量策略、选择预览、质量/泄漏报告、
       Manifest、跨项目授权、导出 Job 与产物、训练需求/修订/交付、外部训练引用与 Adapter 回调。
@@ -419,7 +421,7 @@ info:
     name: Proprietary
 x-ddp-contract:
   kind: implemented-snapshot
-  version: 1.47.0
+  version: 1.48.0
   stages:
     device:
       version: ddp.device/1.0.0

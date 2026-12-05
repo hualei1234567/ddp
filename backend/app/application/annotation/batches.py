@@ -16,6 +16,7 @@ from app.application.annotation.ports import (
     AnnotationSampleSetRepository,
     AnnotationTaskRepository,
     AuditRepository,
+    EpisodeDirectory,
     IdempotencyRepository,
     OutboxRepository,
     UnitOfWork,
@@ -64,6 +65,7 @@ class AnnotationBatchUseCases:
         outbox: OutboxRepository,
         idempotency: IdempotencyRepository,
         uow: UnitOfWork,
+        episodes: EpisodeDirectory,
     ) -> None:
         self._tasks = tasks
         self._batches = batches
@@ -73,6 +75,7 @@ class AnnotationBatchUseCases:
         self._outbox = outbox
         self._idempotency = IdempotencyGuard(idempotency)
         self._uow = uow
+        self._episodes = episodes
 
     def get(self, scope: ProjectScope, batch_id: UUID) -> AnnotationBatch:
         batch = self._batches.get(scope, batch_id)
@@ -137,9 +140,11 @@ class AnnotationBatchUseCases:
             AnnotationSampleSetStatus.CONSUMED,
         }:
             raise BatchNotCompatibleError("任务样本集快照不可用")
-        allowed_episode_ids = {ref.episode_id for ref in sample_set.episode_refs}
-        if not set(command.item_refs).issubset(allowed_episode_ids):
-            raise BatchNotCompatibleError("批次样本必须来自任务已快照样本集")
+        self._assert_item_refs_match_snapshot(
+            scope,
+            item_refs=command.item_refs,
+            sample_set=sample_set,
+        )
         planned_total = (
             self._batches.sum_planned_item_count(scope, task_id) + command.planned_item_count
         )
@@ -238,8 +243,11 @@ class AnnotationBatchUseCases:
         if sample_set is None:
             raise ResourceNotFoundError("标注样本集", task.sample_set_id)
         item_refs = tuple(changes.get("item_refs", current.item_refs))
-        if not set(item_refs).issubset({ref.episode_id for ref in sample_set.episode_refs}):
-            raise BatchNotCompatibleError("批次样本必须来自任务已快照样本集")
+        self._assert_item_refs_match_snapshot(
+            scope,
+            item_refs=item_refs,
+            sample_set=sample_set,
+        )
         planned_item_count = int(changes.get("planned_item_count", current.planned_item_count))
         total = (
             self._batches.sum_planned_item_count(scope, current.task_id)
@@ -402,6 +410,43 @@ class AnnotationBatchUseCases:
         )
         self._uow.commit()
         return saved
+
+    def _assert_item_refs_match_snapshot(
+        self,
+        scope: ProjectScope,
+        *,
+        item_refs: tuple[UUID, ...],
+        sample_set,
+    ) -> None:
+        """把批次引用绑定到快照中的 Episode **版本**，而不只是 UUID。
+
+        样本集快照保存了 ``episode_lineage_id + episode_version``；批次只对外
+        暴露 Episode UUID，因此创建/修改批次时必须重新读取项目内 Episode，确认
+        UUID 存在且仍是快照版本。跨项目 ID 会从 ``list_by_ids`` 中消失并统一
+        fail-closed，不能降级成 UNKNOWN 或空样本。
+        """
+        expected = {ref.episode_id: ref.episode_version for ref in sample_set.episode_refs}
+        requested = tuple(dict.fromkeys(item_refs))
+        unknown = [episode_id for episode_id in requested if episode_id not in expected]
+        if unknown:
+            raise BatchNotCompatibleError("批次样本必须来自任务已快照样本集")
+        if not requested:
+            return
+        current = {
+            item.episode_id: item.episode_version
+            for item in self._episodes.list_by_ids(
+                scope,
+                episode_ids=requested,
+            )
+        }
+        missing = [episode_id for episode_id in requested if episode_id not in current]
+        if missing:
+            raise BatchNotCompatibleError("批次引用的 Episode 不存在或不属于当前项目")
+        mismatched = [
+            episode_id for episode_id in requested if current[episode_id] != expected[episode_id]
+        ]
+        if mismatched:
+            raise BatchNotCompatibleError("批次引用的 Episode 版本已偏离样本集快照")
 
     def _check_task_compatible(
         self,

@@ -94,6 +94,10 @@ class StageArtifactStore(Protocol):
         """有界读取产物；超过 ``max_bytes`` 抛 ``ObjectTooLargeError``。"""
         ...
 
+    def delete_bytes(self, object_key: str) -> None:
+        """仅供阶段补偿清理本次创建的对象。"""
+        ...
+
 
 class ProcessingRunRepository(Protocol):
     def add(self, scope: ProjectScope, run: ProcessingRun) -> ProcessingRun: ...

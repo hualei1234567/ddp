@@ -156,6 +156,7 @@ class AnnotationRecord(Base, AnnotationAuditMixin):
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     time_range: Mapped[dict[str, object] | None] = mapped_column(_JSON_TYPE, nullable=True)
+    frame_span: Mapped[dict[str, object] | None] = mapped_column(_JSON_TYPE, nullable=True)
     labels: Mapped[list[dict[str, object]]] = mapped_column(_JSON_TYPE, nullable=False)
     evidence_refs: Mapped[list[dict[str, object]]] = mapped_column(
         _JSON_TYPE,

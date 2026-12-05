@@ -28,6 +28,7 @@ import {
 import {
   buildWorkbenchRecords,
   hasHiddenRequiredLabels,
+  resolveWorkbenchDataSource,
   schemaSnapshotMatches,
 } from "../../services/annotationWorkbench";
 import { formatTimestamp } from "../../services/format";
@@ -49,7 +50,16 @@ function WorkbenchContent({
   const workbench = useAnnotationWorkbench(projectId, assignmentId);
   const data = workbench.data?.data ?? null;
   const partialErrors = workbench.data?.partialErrors ?? [];
-  const [dataSource, setDataSource] = useState<DataSource>("UNKNOWN");
+  /**
+   * 提交来源是用户声明，但初始值必须来自服务端样本集事实。
+   * null 表示用户尚未在本页覆盖；不能用 UNKNOWN 覆盖已知的 REAL。
+   */
+  const [declaredDataSource, setDeclaredDataSource] =
+    useState<DataSource | null>(null);
+  const dataSource: DataSource = resolveWorkbenchDataSource(
+    data,
+    declaredDataSource,
+  );
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<AnnotationFeedback | null>(null);
   const [validationAttempted, setValidationAttempted] = useState(false);
@@ -381,7 +391,7 @@ function WorkbenchContent({
         busyAction={busyAction}
         feedback={feedback}
         onFieldChange={handleFieldChange}
-        onDataSourceChange={setDataSource}
+        onDataSourceChange={setDeclaredDataSource}
         onSubmit={() => void handleSubmit()}
         onSubmitDraft={() => void handleSubmitDraft()}
         onWithdrawDraft={() => void handleWithdrawDraft()}

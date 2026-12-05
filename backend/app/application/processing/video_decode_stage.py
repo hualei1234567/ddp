@@ -3,7 +3,7 @@
 ## 这个阶段做什么
 
 把「一个视频资产」解码成**帧索引**：逐帧的原始时间（pts）、时间基、宽高、
-编码、关键帧标记，落到 ``video_frames`` 表（迁移 0087），并把帧索引整体
+编码、关键帧标记及真实 PNG 衍生对象引用/Hash，落到 ``video_frames`` 表，并把帧索引整体
 作为一份产物登记（``processing_artifacts``）。
 
 ## 红线
@@ -89,7 +89,7 @@ class VideoInputResolver(Protocol):
 
 
 class VideoDecoder(Protocol):
-    """解码器端口（生产用 ffprobe 探针，测试可注入假实现）。"""
+    """Worker 解码器端口：ffprobe 时间事实 + ffmpeg 帧物化；测试可注入。"""
 
     def decode(
         self,
@@ -97,7 +97,16 @@ class VideoDecoder(Protocol):
         asset_id: UUID,
         storage_reference: str,
         stream_id: str,
+        project_id: UUID | None = None,
     ) -> tuple[DecodedFrame, ...]: ...
+
+    def abort(self) -> None:
+        """阶段失败时补偿本次写入的帧对象。"""
+        ...
+
+    def finish(self) -> None:
+        """阶段写入成功后清空待补偿清单。"""
+        ...
 
 
 def _validate_frame_lineage(frame: DecodedFrame, *, stream_id: str) -> None:
@@ -156,11 +165,32 @@ class VideoDecodeHandler:
             )
 
         decoded: list[tuple[UUID, str, str, tuple[DecodedFrame, ...], int]] = []
+        try:
+            return self._decode_and_persist(context, inputs, decoded)
+        except Exception:
+            self._decoder.abort()
+            raise
+
+    def abort(self) -> None:
+        """事务未提交时补偿本阶段创建的帧对象。"""
+        self._decoder.abort()
+
+    def finish(self) -> None:
+        """事务提交后释放补偿清单，保留已登记的帧对象。"""
+        self._decoder.finish()
+
+    def _decode_and_persist(
+        self,
+        context: StageContext,
+        inputs: tuple[tuple[UUID, str, str], ...],
+        decoded: list[tuple[UUID, str, str, tuple[DecodedFrame, ...], int]],
+    ) -> StageOutcome:
         for asset_id, storage_reference, stream_id in inputs:
             frames = self._decoder.decode(
                 asset_id=asset_id,
                 storage_reference=storage_reference,
                 stream_id=stream_id,
+                project_id=context.scope.project_id,
             )
             if len(frames) > self._max_frames:
                 raise ValueError(
@@ -227,18 +257,32 @@ class VideoDecodeHandler:
     ) -> None:
         """把帧索引写入 ``video_frames``（同事务，随阶段产物一起提交）。"""
         now = context.now or datetime.now(UTC)
-        existing_indexes = set(
-            self._session.scalars(
-                select(VideoFrameModel.frame_index).where(
+        existing = {
+            row.frame_index: row
+            for row in self._session.scalars(
+                select(VideoFrameModel).where(
                     VideoFrameModel.project_id == context.scope.project_id,
                     VideoFrameModel.asset_id == asset_id,
                     VideoFrameModel.stream_id == stream_id,
                     VideoFrameModel.frame_index.in_(frame.index for frame in frames),
                 )
             )
-        )
+        }
         for frame in frames:
-            if frame.index in existing_indexes:
+            prior = existing.get(frame.index)
+            if prior is not None:
+                if prior.frame_object_ref is None and frame.frame_object_ref is not None:
+                    prior.frame_object_ref = frame.frame_object_ref
+                    prior.frame_hash = frame.frame_hash
+                elif (prior.frame_object_ref, prior.frame_hash) != (
+                    frame.frame_object_ref,
+                    frame.frame_hash,
+                ) and frame.frame_object_ref is not None:
+                    raise StageFailure(
+                        "frame_lineage_conflict",
+                        "既有帧血缘与重新解码的真实对象不一致",
+                        retryable=False,
+                    )
                 continue
             self._session.add(
                 VideoFrameModel(
