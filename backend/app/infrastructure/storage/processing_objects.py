@@ -40,6 +40,8 @@ class _Storage(Protocol):
 
     def put_bytes(self, object_key: str, data: bytes, *, content_type: str) -> None: ...
 
+    def delete_object(self, object_key: str) -> None: ...
+
 
 class S3InputObjectInspector:
     """仅暴露对象存在性（``object_size``）的只读视图。"""
@@ -117,6 +119,12 @@ class S3StageArtifactStore:
             self._storage.put_bytes(object_key, data, content_type=self._content_type)
         except ObjectStorageUnavailableError as exc:
             raise ObjectInspectionError("对象存储不可用") from exc
+
+    def delete_bytes(self, object_key: str) -> None:
+        try:
+            self._storage.delete_object(object_key)
+        except ObjectStorageUnavailableError as exc:
+            raise ObjectInspectionError("对象清理失败") from exc
 
     def read_bytes(self, object_key: str, *, max_bytes: int) -> bytes:
         if max_bytes <= 0:

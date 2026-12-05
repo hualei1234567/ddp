@@ -32,6 +32,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Protocol
 from uuid import UUID
 
 from app.application.observability_redaction import sanitize_log_message
@@ -101,6 +102,14 @@ class PipelineOutcome:
     retryable: bool = True
 
 
+class StageCommitCompensation(Protocol):
+    """阶段外部写入需等数据库提交后才可解除补偿。"""
+
+    def abort(self) -> None: ...
+
+    def finish(self) -> None: ...
+
+
 class ProcessingPipeline:
     """按 ``STAGE_SEQUENCE`` 逐阶段推进一次运行。"""
 
@@ -113,6 +122,7 @@ class ProcessingPipeline:
         uow: UnitOfWork,
         *,
         artifacts: ProcessingArtifactRepository | None = None,
+        stage_compensations: Mapping[ProcessingStage, StageCommitCompensation] | None = None,
     ) -> None:
         self._runs = runs
         self._steps = steps
@@ -122,6 +132,7 @@ class ProcessingPipeline:
         #: 产物目录（V31-016）。为 ``None`` 时阶段产物只进 ``output_refs``，
         #: 用于只验证编排语义的测试；生产装配必须显式注入。
         self._artifacts = artifacts
+        self._stage_compensations = stage_compensations or {}
 
     def execute(
         self,
@@ -163,6 +174,8 @@ class ProcessingPipeline:
             try:
                 outcome = self._handlers[stage](StageContext(run=run, scope=scope, now=moment))
             except StageFailure as failure:
+                # 阶段可能已 flush 部分帧行；先回滚写入，再单独提交失败状态。
+                self._uow.rollback()
                 return self._fail_stage(
                     scope,
                     run,
@@ -179,6 +192,7 @@ class ProcessingPipeline:
                     "处理阶段执行异常",
                     extra={"run_id": str(run.run_id), "stage": stage.value},
                 )
+                self._uow.rollback()
                 return self._fail_stage(
                     scope,
                     run,
@@ -191,6 +205,7 @@ class ProcessingPipeline:
                 )
 
             next_stage = self._next_stage(stage)
+            compensation = self._stage_compensations.get(stage)
             try:
                 if next_stage is None:
                     self._finish_step(scope, step, outcome, now=moment)
@@ -201,6 +216,8 @@ class ProcessingPipeline:
                         output_refs=outcome.output_refs,
                         now=moment,
                     )
+                    if compensation is not None:
+                        compensation.finish()
                     logger.info(
                         "processing.run.succeeded",
                         extra={"run_id": str(run.run_id), "stage": stage.value},
@@ -220,15 +237,26 @@ class ProcessingPipeline:
                     output_refs=outcome.output_refs,
                     now=moment,
                 )
+                if compensation is not None:
+                    compensation.finish()
             except VersionConflictError as exc:
                 self._uow.rollback()
+                if compensation is not None:
+                    compensation.abort()
                 self._abort_step(scope, run, stage, now=moment)
                 raise ConcurrentRunUpdate(str(exc)) from exc
             except InvalidStateTransitionError as exc:
                 # 客户端在阶段执行期间取消：步骤没有结论，但也不该重试。
                 self._uow.rollback()
+                if compensation is not None:
+                    compensation.abort()
                 self._abort_step(scope, run, stage, now=moment)
                 raise ConcurrentRunUpdate(str(exc)) from exc
+            except Exception:
+                self._uow.rollback()
+                if compensation is not None:
+                    compensation.abort()
+                raise
             logger.info(
                 "processing.stage.finished",
                 extra={

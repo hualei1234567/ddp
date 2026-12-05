@@ -29,6 +29,7 @@ from app.domain.annotation.errors import (
     SubmissionIncompleteError,
     UnknownLabelError,
 )
+from app.domain.annotation.frame_spans import normalize_frame_span
 from app.domain.annotation.prm_dpo import require_preference_label_value
 from app.domain.annotation.schema import (
     OUTCOME_ERROR_CATEGORIES,
@@ -274,7 +275,7 @@ def _normalize_evidence(value: object) -> tuple[EvidenceRef, ...]:
 
 def record_payload(record: AnnotationRecord) -> dict[str, object]:
     """记录 Hash 的稳定载荷；标签按 label_key 排序。"""
-    return {
+    payload = {
         "annotation_lineage_id": str(record.annotation_lineage_id),
         "annotation_version": record.annotation_version,
         "project_id": str(record.project_id),
@@ -293,6 +294,9 @@ def record_payload(record: AnnotationRecord) -> dict[str, object]:
             for item in sorted(record.evidence_refs, key=lambda ref: ref.evidence_id)
         ],
     }
+    if record.frame_span is not None:
+        payload["frame_span"] = dict(record.frame_span)
+    return payload
 
 
 def compute_record_sha256(record: AnnotationRecord) -> str:
@@ -314,6 +318,7 @@ class AnnotationRecord:
     labels: tuple[LabelValue, ...]
     status: AnnotationRecordStatus | str = AnnotationRecordStatus.DRAFT
     time_range: Mapping[str, object] | None = None
+    frame_span: Mapping[str, object] | None = None
     evidence_refs: tuple[EvidenceRef, ...] = ()
     record_sha256: str | None = None
     supersedes_id: UUID | None = None
@@ -362,6 +367,7 @@ class AnnotationRecord:
             "time_range",
             _normalize_time_range(self.time_range, "time_range"),
         )
+        object.__setattr__(self, "frame_span", normalize_frame_span(self.frame_span))
         object.__setattr__(self, "evidence_refs", _normalize_evidence(self.evidence_refs))
         object.__setattr__(
             self,
@@ -383,6 +389,17 @@ class AnnotationRecord:
             if provided != digest:
                 raise RecordDigestMismatchError("record_sha256 与记录内容不一致")
         object.__setattr__(self, "record_sha256", digest)
+
+    def validate_episode_bounds(self, bounds: tuple[int, int] | None) -> None:
+        """声明时间片段时必须有服务端 Episode 边界，并落在其半开区间内。"""
+        if self.time_range is None:
+            return
+        if bounds is None:
+            raise DomainValidationError("缺少 Episode 时间边界，无法校验标注时间片段")
+        start = int(self.time_range["start_time_ns"])
+        end = int(self.time_range["end_time_ns"])
+        if start < bounds[0] or end > bounds[1]:
+            raise DomainValidationError("标注时间片段超出 Episode 范围")
 
     def apply_action(
         self,
@@ -437,6 +454,7 @@ def records_payload(records: tuple[AnnotationRecord, ...]) -> list[dict[str, obj
                 for ref in sorted(item.evidence_refs, key=lambda ref: ref.evidence_id)
             ],
             "record_sha256": item.record_sha256,
+            **({"frame_span": dict(item.frame_span)} if item.frame_span is not None else {}),
         }
         for item in ordered
     ]

@@ -4,9 +4,9 @@
 
 把两侧能力接起来，每侧只做自己擅长的事：
 
-- 解码事实来自 ``ddp_data.media.video_decode.probe_frames``（纯只读 ffprobe
-  逐帧 pts 探针，data-platform 层）；
-- 对象字节来自 ``InputObjectReader``（有界流式下载，基础设施层）。
+- 帧时间事实来自 ``ddp_data.media.video_decode.probe_frames``（只读 ffprobe）；
+- 帧像素由 ffmpeg 在 Worker 临时目录逐帧物化并回读对象存储核验；
+- 原始视频字节来自 ``InputObjectReader``（有界流式下载）。
 
 本模块是**唯一的拼接点**：探针不碰对象存储，读取器不碰 ffprobe，
 应用层处理器只依赖 ``VideoDecoder`` / ``VideoInputResolver`` 两个端口。
@@ -15,7 +15,7 @@
 
 - **原始视频永不可变**：只下载到 Worker 临时目录，解码后即删，
   绝不回写原对象；
-- **有界**：下载受 ``max_object_bytes`` 约束，帧数受 ``max_frames`` 约束；
+- **有界**：下载、帧数、单帧字节、子进程超时与视频物化预算分别受配置约束；
 - **不静默降级**：ffprobe 缺失、超时、输出超限一律抛
   ``StageFailure``（由处理器翻译为阶段失败），不返回空帧列表冒充成功；
 - **临时文件必清理**：成功、失败、异常路径都删，避免 Worker 盘被占满。
@@ -23,14 +23,22 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import shutil
+import subprocess
 import tempfile
+import time
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 from uuid import UUID
 
+from app.application.processing.ports import ObjectMissingError, StageArtifactStore
 from app.application.processing.stages import StageFailure
 from app.application.processing.video_decode_stage import DecodedFrame
+from app.domain.processing.frame_boundaries import FrameBoundaryError, validate_frame_boundaries
 
 if TYPE_CHECKING:
     from app.application.processing.ports import InputObjectReader
@@ -39,6 +47,117 @@ logger = logging.getLogger("ddp.processing.video_decode_adapter")
 
 #: ffprobe 逐帧读取的默认帧数上限；与处理器 ``max_frames`` 保持同一口径。
 DEFAULT_MAX_FRAMES = 100_000
+
+
+class PngFrameMaterializer:
+    """Worker 临时视频逐帧物化；对象键稳定，回读验证后才返回血缘事实。"""
+
+    def __init__(
+        self,
+        store: StageArtifactStore,
+        *,
+        max_frame_bytes: int,
+        timeout_seconds: int,
+        budget_seconds: int,
+    ) -> None:
+        if min(max_frame_bytes, timeout_seconds, budget_seconds) <= 0:
+            raise ValueError("帧字节上限与解码超时预算必须为正数")
+        self._store = store
+        self._max_frame_bytes = max_frame_bytes
+        self._timeout = timeout_seconds
+        self._budget = budget_seconds
+        self._created: list[str] = []
+        self._deadline: float | None = None
+
+    def materialize(
+        self,
+        source: Path,
+        frames: tuple[DecodedFrame, ...],
+        *,
+        project_id: UUID,
+        asset_id: UUID,
+        stream_id: str,
+    ) -> tuple[DecodedFrame, ...]:
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg is None:
+            raise StageFailure("ffmpeg_unavailable", "Worker 缺少 ffmpeg")
+        if self._deadline is None:
+            self._deadline = time.monotonic() + self._budget
+        result: list[DecodedFrame] = []
+        for frame in frames:
+            remaining = self._deadline - time.monotonic()
+            if remaining <= 0:
+                raise StageFailure("frame_decode_budget_exceeded", "帧物化超过整段时间预算")
+            if frame.decode_status != "OK":
+                raise StageFailure("frame_decode_failed", "帧解码失败，不可生成完整血缘")
+            with tempfile.TemporaryDirectory(prefix="ddp-frame-") as workdir:
+                output = Path(workdir) / "frame.png"
+                argv = [
+                    ffmpeg,
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(source),
+                    "-map",
+                    "0:v:0",
+                    "-vsync",
+                    "0",
+                    "-vf",
+                    f"select=eq(n\\,{frame.index})",
+                    "-frames:v",
+                    "1",
+                    "-fs",
+                    str(self._max_frame_bytes + 1),
+                    "-y",
+                    str(output),
+                ]
+                try:
+                    completed = subprocess.run(  # noqa: S603 - 固定 argv，禁止 shell
+                        argv,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=min(self._timeout, remaining),
+                        check=False,
+                    )
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    raise StageFailure("frame_decode_failed", "ffmpeg 帧解码不可用") from exc
+                if completed.returncode != 0 or not output.is_file():
+                    raise StageFailure("frame_decode_failed", "ffmpeg 未产生完整帧图像")
+                if not 0 < output.stat().st_size <= self._max_frame_bytes:
+                    raise StageFailure("frame_bytes_invalid", "帧图像超过字节上限")
+                data = output.read_bytes()
+            if (
+                not data.startswith(b"\x89PNG\r\n\x1a\n")
+                or not 0 < len(data) <= self._max_frame_bytes
+            ):
+                raise StageFailure("frame_bytes_invalid", "PNG 帧签名或大小非法")
+            key = (
+                f"processing/video-frames/{project_id}/{asset_id}/"
+                f"{quote(stream_id, safe='')}/{frame.index}.png"
+            )
+            digest = hashlib.sha256(data).hexdigest()
+            try:
+                existing = self._store.read_bytes(key, max_bytes=self._max_frame_bytes)
+            except ObjectMissingError:
+                # 先登记待补偿键；put 成功后回读失败也必须清理该键。
+                self._created.append(key)
+                self._store.put_bytes(key, data)
+                existing = self._store.read_bytes(key, max_bytes=self._max_frame_bytes)
+            if existing != data:
+                raise StageFailure("frame_object_conflict", "确定性帧键内容与当前视频不一致")
+            result.append(replace(frame, frame_object_ref=key, frame_hash=digest))
+        return tuple(result)
+
+    def abort(self) -> None:
+        while self._created:
+            self._store.delete_bytes(self._created[-1])
+            self._created.pop()
+        self._deadline = None
+
+    def finish(self) -> None:
+        self._created.clear()
+        self._deadline = None
 
 
 class FfprobeVideoDecoder:
@@ -55,6 +174,7 @@ class FfprobeVideoDecoder:
         *,
         max_object_bytes: int,
         max_frames: int = DEFAULT_MAX_FRAMES,
+        materializer: PngFrameMaterializer | None = None,
     ) -> None:
         if max_object_bytes <= 0:
             raise ValueError("max_object_bytes 必须为正整数")
@@ -63,6 +183,15 @@ class FfprobeVideoDecoder:
         self._reader = reader
         self._max_object_bytes = max_object_bytes
         self._max_frames = max_frames
+        self._materializer = materializer
+
+    def abort(self) -> None:
+        if self._materializer is not None:
+            self._materializer.abort()
+
+    def finish(self) -> None:
+        if self._materializer is not None:
+            self._materializer.finish()
 
     def decode(
         self,
@@ -70,6 +199,7 @@ class FfprobeVideoDecoder:
         asset_id: UUID,
         storage_reference: str,
         stream_id: str,
+        project_id: UUID | None = None,
     ) -> tuple[DecodedFrame, ...]:
         # 延迟导入：ddp_data 只在该适配器真正被使用时加载，
         # 避免纯领域/应用测试因缺少 data-platform 依赖而失败。
@@ -98,38 +228,39 @@ class FfprobeVideoDecoder:
             try:
                 frames = probe_frames(local, max_frames=self._max_frames)
             except VideoProbeError as exc:
-                # 只保留错误码与脱敏后的短消息；绝对路径已在探针内脱敏。
                 raise StageFailure(
                     "video_probe_failed",
                     f"逐帧探测失败（{asset_id}/{stream_id}）：{exc}",
                 ) from exc
 
-        if len(frames) > self._max_frames:
-            raise StageFailure(
-                "video_frame_limit_exceeded",
-                f"帧数 {len(frames)} 超过上限 {self._max_frames}",
+            if len(frames) > self._max_frames:
+                raise StageFailure("video_frame_limit_exceeded", "视频帧数超过上限")
+            decoded = tuple(
+                DecodedFrame(
+                    index=frame.index,
+                    pts_time=frame.pts_time,
+                    pts_time_raw=frame.pts_time_raw,
+                    time_base=None,
+                    width=None,
+                    height=None,
+                    codec=None,
+                    pixel_format=None,
+                    is_keyframe=False,
+                    decode_status="OK",
+                )
+                for frame in frames
             )
-
-        # 全部成功解码的帧记为 OK；探针本身不会返回"部分失败"，
-        # 若未来支持逐帧失败，这里按 frame.decode_status 透传即可。
-        return tuple(
-            DecodedFrame(
-                index=frame.index,
-                pts_time=frame.pts_time,
-                pts_time_raw=frame.pts_time_raw,
-                # 容器时间基在逐帧 entries 里不取，留 None 而不是猜；
-                # TIMESTAMP_NORMALIZE 在 pts_seconds 有值时走 SECONDS_IDENTITY，
-                # 不依赖 time_base。
-                time_base=None,
-                width=None,
-                height=None,
-                codec=None,
-                pixel_format=None,
-                is_keyframe=False,
-                decode_status="OK",
+            if self._materializer is None:
+                return decoded
+            if project_id is None:
+                raise StageFailure("frame_project_missing", "物化帧需要服务端项目作用域")
+            try:
+                validate_frame_boundaries(decoded)
+            except FrameBoundaryError as exc:
+                raise StageFailure(exc.code, exc.message, retryable=False) from exc
+            return self._materializer.materialize(
+                local, decoded, project_id=project_id, asset_id=asset_id, stream_id=stream_id
             )
-            for frame in frames
-        )
 
 
 class RawAssetVideoResolver:
@@ -177,5 +308,6 @@ class RawAssetVideoResolver:
 __all__ = [
     "DEFAULT_MAX_FRAMES",
     "FfprobeVideoDecoder",
+    "PngFrameMaterializer",
     "RawAssetVideoResolver",
 ]

@@ -201,6 +201,8 @@ class Settings(BaseSettings):
     # 标注分配容量上限；由部署配置注入，HTTP 层统一执行。
     annotation_max_open_items: int = Field(default=50, gt=0)
     annotation_max_planned_minutes: int = Field(default=2400, gt=0)
+    # 单次 HTTP 帧窗口校验上限；较长片段需拆分或由部署显式调高。
+    annotation_max_span_frames: int = Field(default=2048, gt=0, le=100_000)
     # 周期工作量容量（分钟）。``None`` = 未配置：工作量端点如实返回
     # ``capacity_minutes=null`` / ``utilization_ratio=null``，不用 0 冒充
     # 「未超容量」。配置后才可能出现 AT_CAPACITY / OVER_CAPACITY。
@@ -276,6 +278,10 @@ class Settings(BaseSettings):
         gt=0,
         le=16 * 1024**2,
     )
+    # 视频帧物化只在 Worker 执行：单帧字节、子进程超时与整段预算各自有界。
+    processing_video_max_frame_bytes: int = Field(default=8 * 1024**2, gt=0, le=64 * 1024**2)
+    processing_video_frame_timeout_seconds: int = Field(default=30, gt=0, le=600)
+    processing_video_decode_budget_seconds: int = Field(default=600, gt=0, le=86400)
     # DATA_CLEANING 动作策略（V61-015/016）：按规则 ID 显式启用隔离或衍生变换。
     # 默认全空 = 保持既有 FLAG-only 行为（向后兼容）；规则 ID 非法时阶段显式
     # 失败，不静默忽略——写错 ID 却"看起来生效"是比报错更糟的结果。
@@ -444,7 +450,13 @@ class Settings(BaseSettings):
         default_factory=lambda: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
     )
     cors_allow_headers: list[str] = Field(
-        default_factory=lambda: ["Authorization", "Content-Type", "X-Request-Id"]
+        default_factory=lambda: [
+            "Authorization",
+            "Content-Type",
+            "If-Match",
+            "Idempotency-Key",
+            "X-Request-Id",
+        ]
     )
     cors_expose_headers: list[str] = Field(
         default_factory=lambda: [

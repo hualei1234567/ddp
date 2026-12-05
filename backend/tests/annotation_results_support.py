@@ -296,6 +296,7 @@ def build_stacks(session: Session, ids: SeedIds) -> AnnotationStacks:
         outbox_repo,
         idempotency_repo,
         uow,
+        episodes=SqlEpisodeDirectory(session),
     )
     assignments = AnnotationAssignmentUseCases(
         tasks_repo,

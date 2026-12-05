@@ -14,13 +14,19 @@ from app.application.annotation.commands import (
     NewAnnotationBatch,
     NewAnnotationSampleSet,
     NewAnnotationSchema,
+    NewAnnotationSubmission,
     NewAnnotationTask,
 )
 from app.application.annotation.sample_sets import AnnotationSampleSetUseCases
 from app.application.annotation.schemas import AnnotationSchemaUseCases
 from app.application.annotation.tasks import AnnotationTaskUseCases
 from app.domain.annotation import ForbiddenOperationError, WorkloadStatus
-from app.domain.annotation.errors import AnnotatorNotEligibleError, EpisodeIneligibleError
+from app.domain.annotation.errors import (
+    AnnotatorNotEligibleError,
+    BatchNotCompatibleError,
+    DomainValidationError,
+    EpisodeIneligibleError,
+)
 from app.domain.annotation.skill_routing import AnnotatorSkillProfile
 from app.domain.annotation.workload import CapacityPolicy
 from app.domain.identity.models import ProjectRole, ProjectScope
@@ -52,6 +58,14 @@ from app.infrastructure.repositories.annotation_schemas import SqlAnnotationSche
 from app.infrastructure.repositories.annotation_tasks import SqlAnnotationTaskRepository
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
+
+from tests.annotation_results_support import (
+    AnnotationStacks,
+    build_stacks,
+    prepare_ready_task,
+    record_payload,
+    seed_identity,
+)
 
 # 用例时间基线必须跟随"当前时间"：领用租约与到期校验按真实时钟判断，
 # 写死过去日期会让整条链路被判为过期（2026-11-14 暴露）。
@@ -125,6 +139,7 @@ class _Stacks:
             self.outbox_repo,
             self.idempotency_repo,
             self.uow,
+            episodes=SqlEpisodeDirectory(session),
         )
         self.assignments = AnnotationAssignmentUseCases(
             self.tasks_repo,
@@ -454,6 +469,17 @@ def test_full_annotation_flow_and_workload(
         ),
         path=f"/projects/p/annotation-tasks/{task.task_id}/annotation-batches",
     )
+    with pytest.raises(BatchNotCompatibleError):
+        stacks.batches.create(
+            stacks.scope_a,
+            task.task_id,
+            NewAnnotationBatch(
+                planned_item_count=1,
+                item_refs=(uuid4(),),
+                code="B-foreign-episode",
+            ),
+            path=f"/projects/p/annotation-tasks/{task.task_id}/annotation-batches",
+        )
     task = stacks.tasks.apply_action(
         stacks.scope_a,
         task.task_id,
@@ -997,3 +1023,112 @@ def test_reviewer_role_bypasses_skill_gate(
         path="/projects/p/annotation-assignments",
     )
     assert assignment.assignment_role.value == "REVIEWER"
+
+
+@pytest.fixture()
+def submission_bounds_stacks() -> Iterator[AnnotationStacks]:
+    engine = create_db_engine(
+        "sqlite+pysqlite:///:memory:",
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout_seconds=5,
+        connect_timeout_seconds=5,
+    )
+    Base.metadata.create_all(engine)
+    factory = create_session_factory(engine)
+    try:
+        with factory() as session:
+            stacks = build_stacks(session, seed_identity(session))
+            yield prepare_ready_task(stacks, two_annotators=False)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("revision", (False, True))
+def test_submission_time_range_requires_server_episode_bounds(
+    submission_bounds_stacks: AnnotationStacks,
+    monkeypatch: pytest.MonkeyPatch,
+    revision: bool,
+) -> None:
+    stacks = submission_bounds_stacks
+    if revision:
+        previous = stacks.submissions.create_draft(
+            stacks.scope_a,
+            NewAnnotationSubmission(
+                assignment_id=stacks.assignment_a,
+                records=(record_payload(episode_id=stacks.ids.episode_a),),
+            ),
+            path="/projects/p/annotation-submissions",
+        )
+        stacks.submissions.apply_action(
+            stacks.scope_a,
+            previous.submission_id,
+            "withdraw",
+            reason="修订标注片段",
+            expected_version=previous.version,
+            path=f"/projects/p/annotation-submissions/{previous.submission_id}/actions/withdraw",
+        )
+    # 显式模拟服务端目录未返回已有 Episode 的边界；Episode 本身仍在项目内。
+    monkeypatch.setattr(stacks.submissions._episodes, "episode_bounds", lambda *args, **kwargs: {})
+    payload = record_payload(episode_id=stacks.ids.episode_a)
+    payload["time_range"] = {"start_time_ns": 1_100, "end_time_ns": 1_500}
+    with pytest.raises(DomainValidationError, match="缺少 Episode 时间边界"):
+        stacks.submissions.create_draft(
+            stacks.scope_a,
+            NewAnnotationSubmission(assignment_id=stacks.assignment_a, records=(payload,)),
+            path="/projects/p/annotation-submissions",
+        )
+    latest = stacks.submissions_repo.latest_for_assignment(
+        stacks.scope_a, assignment_id=stacks.assignment_a
+    )
+    expected_id = previous.submission_id if revision else None
+    assert (latest.submission_id if latest else None) == expected_id
+
+
+def test_submission_adjacent_half_open_ranges_and_invalid_ranges(
+    submission_bounds_stacks: AnnotationStacks,
+) -> None:
+    stacks = submission_bounds_stacks
+    payload = record_payload(episode_id=stacks.ids.episode_a)
+    payload["time_range"] = {"start_time_ns": 1_000, "end_time_ns": 1_500}
+    first = stacks.submissions.create_draft(
+        stacks.scope_a,
+        NewAnnotationSubmission(assignment_id=stacks.assignment_a, records=(payload,)),
+        path="/projects/p/annotation-submissions",
+    )
+    stacks.submissions.apply_action(
+        stacks.scope_a,
+        first.submission_id,
+        "withdraw",
+        reason="修订标注片段",
+        expected_version=first.version,
+        path=f"/projects/p/annotation-submissions/{first.submission_id}/actions/withdraw",
+    )
+    payload["time_range"] = {"start_time_ns": 1_500, "end_time_ns": 2_000}
+    next_version = stacks.submissions.create_draft(
+        stacks.scope_a,
+        NewAnnotationSubmission(assignment_id=stacks.assignment_a, records=(payload,)),
+        path="/projects/p/annotation-submissions",
+    )
+    assert next_version.supersedes_id == first.submission_id
+    assert next_version.records[0].time_range["start_time_ns"] == 1_500
+
+
+@pytest.mark.parametrize(
+    "start,end", ((1_500, 1_500), (1_600, 1_500), (999, 1_500), (1_500, 2_001))
+)
+def test_submission_rejects_invalid_or_out_of_episode_ranges(
+    submission_bounds_stacks: AnnotationStacks,
+    start: int,
+    end: int,
+) -> None:
+    stacks = submission_bounds_stacks
+    payload = record_payload(episode_id=stacks.ids.episode_a)
+    payload["time_range"] = {"start_time_ns": start, "end_time_ns": end}
+    message = "必须小于" if start >= end else "标注时间片段超出 Episode 范围"
+    with pytest.raises(DomainValidationError, match=message):
+        stacks.submissions.create_draft(
+            stacks.scope_a,
+            NewAnnotationSubmission(assignment_id=stacks.assignment_a, records=(payload,)),
+            path="/projects/p/annotation-submissions",
+        )

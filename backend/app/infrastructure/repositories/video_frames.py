@@ -15,8 +15,9 @@ from uuid import UUID
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.domain.annotation.errors import DomainValidationError
 from app.domain.identity.models import ProjectScope
-from app.infrastructure.db.models.episodes import EpisodeRawAssetModel
+from app.infrastructure.db.models.episodes import EpisodeModel, EpisodeRawAssetModel
 from app.infrastructure.db.models.video_frame import VideoFrameModel
 
 
@@ -71,8 +72,84 @@ class VideoFramePage:
 class SqlVideoFrameRepository:
     """按 Episode 查询 ``video_frames`` 索引的只读仓储。"""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, max_span_frames: int | None = None) -> None:
+        if max_span_frames is not None and max_span_frames <= 0:
+            raise ValueError("max_span_frames 必须为正整数")
         self._session = session
+        self._max_span_frames = max_span_frames
+
+    def span_pts(
+        self,
+        scope: ProjectScope,
+        *,
+        episode_id: UUID,
+        episode_version: int,
+        stream_id: str,
+        start_frame: int,
+        end_frame: int,
+    ) -> tuple[Decimal, Decimal]:
+        """服务端权威帧窗口：单资产单流、连续归一化帧、明确的排他结束帧。"""
+        if self._max_span_frames is None or end_frame - start_frame + 1 > self._max_span_frames:
+            raise DomainValidationError("帧区间超过服务端配置的查询上限")
+        episode = self._session.scalar(
+            select(EpisodeModel)
+            .where(
+                EpisodeModel.project_id == scope.project_id,
+                EpisodeModel.id == episode_id,
+            )
+            .with_for_update()
+        )
+        if episode is None or episode.episode_version != episode_version:
+            raise DomainValidationError("Episode 不存在或版本已漂移")
+        if episode.time_domain != "UTC":
+            raise DomainValidationError("Episode 时间域不是 UTC，无法映射帧 PTS")
+        assets = (
+            self._session.execute(
+                select(VideoFrameModel.asset_id)
+                .join(
+                    EpisodeRawAssetModel,
+                    (EpisodeRawAssetModel.project_id == VideoFrameModel.project_id)
+                    & (EpisodeRawAssetModel.asset_id == VideoFrameModel.asset_id),
+                )
+                .where(
+                    VideoFrameModel.project_id == scope.project_id,
+                    EpisodeRawAssetModel.episode_id == episode_id,
+                    VideoFrameModel.stream_id == stream_id,
+                    VideoFrameModel.frame_index >= start_frame,
+                    VideoFrameModel.frame_index <= end_frame + 1,
+                )
+                .distinct()
+            )
+            .scalars()
+            .all()
+        )
+        if len(assets) != 1:
+            raise DomainValidationError("流帧索引缺失或来源资产不唯一")
+        rows = self._session.scalars(
+            select(VideoFrameModel)
+            .where(
+                VideoFrameModel.project_id == scope.project_id,
+                VideoFrameModel.asset_id == assets[0],
+                VideoFrameModel.stream_id == stream_id,
+                VideoFrameModel.frame_index >= start_frame,
+                VideoFrameModel.frame_index <= end_frame + 1,
+            )
+            .order_by(VideoFrameModel.frame_index)
+        ).all()
+        if len(rows) != end_frame - start_frame + 2:
+            raise DomainValidationError("帧索引不连续或缺少结束帧边界")
+        previous: Decimal | None = None
+        for index, row in enumerate(rows, start_frame):
+            pts = row.timestamp_normalized_seconds
+            if (
+                row.frame_index != index
+                or row.decode_status != "OK"
+                or pts is None
+                or (previous is not None and pts <= previous)
+            ):
+                raise DomainValidationError("帧索引或归一化 PTS 不满足权威边界")
+            previous = pts
+        return rows[0].timestamp_normalized_seconds, rows[-1].timestamp_normalized_seconds
 
     def list_for_episode(
         self,

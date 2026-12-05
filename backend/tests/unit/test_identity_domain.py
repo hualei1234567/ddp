@@ -82,13 +82,19 @@ def test_project_scope_rejects_cross_project_resource() -> None:
         scope.ensure(uuid4())
 
 
-def test_scope_from_context_uses_server_project_id_and_actor() -> None:
+def test_scope_from_context_uses_server_project_id_actor_and_platform_role() -> None:
     project_id = uuid4()
     user_id = uuid4()
-    context = ProjectContext(project_id=project_id, user_id=user_id, role=ProjectRole.OWNER)
+    context = ProjectContext(
+        project_id=project_id,
+        user_id=user_id,
+        platform_role=PlatformRole.ADMIN,
+        role=None,
+    )
     scope = ProjectScope.from_context(context)
     assert scope.project_id == project_id
     assert scope.actor_id == user_id
+    assert scope.is_platform_admin
 
 
 def test_context_exposes_actor_id() -> None:
