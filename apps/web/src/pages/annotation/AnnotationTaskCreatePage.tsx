@@ -38,6 +38,7 @@ import {
   buildAnnotationTaskListPath,
 } from "../../services/annotationUrl";
 import { ApiError } from "../../services/api";
+import { fetchAllCursorPages } from "../../services/cursorPage";
 import { projectManagementApi } from "../../services/projectManagement";
 import type {
   AnnotationSampleSet,
@@ -56,13 +57,21 @@ function TaskCreateContent({ projectId }: { projectId: string }) {
     async (signal: AbortSignal) => {
       const [schemas, sampleSets, project] = await Promise.all([
         annotationApi.listSchemas(projectId, { signal }),
-        annotationApi.listSampleSets(projectId, { signal }),
+        fetchAllCursorPages(
+          ({ cursor, limit }) =>
+            annotationApi.listSampleSets(projectId, {
+              signal,
+              cursor,
+              limit,
+            }),
+          (item) => item.sample_set_id,
+        ),
         projectManagementApi.getProject(projectId, { signal }),
       ]);
       return {
         schemas: schemas.items.filter((item) => item.status === "PUBLISHED"),
-        sampleSets: sampleSets.items.filter(
-          (item) => item.status === "SNAPSHOTTED",
+        sampleSets: sampleSets.filter(
+          (item) => item.status === "SNAPSHOTTED" || item.status === "CONSUMED",
         ),
         project,
       };
