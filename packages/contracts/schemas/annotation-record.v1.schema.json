@@ -3,8 +3,8 @@
   "$id": "https://ddp.local/schemas/annotation/annotation-record.v1.schema.json",
   "title": "AnnotationRecordOut",
   "description": "由后端实际响应模型 AnnotationRecordOut 生成；字段与 packages/contracts/openapi.yaml 阶段 3 实现快照一致。",
-  "x-ddp-contract-version": "ddp.stage3/1.0.0",
-  "x-ddp-status": "FROZEN",
+  "x-ddp-contract-version": "ddp.stage3/1.1.0",
+  "x-ddp-status": "EXTENDED",
   "properties": {
     "annotation_id": {
       "format": "uuid",
@@ -68,6 +68,22 @@
         }
       ],
       "title": "Time Range"
+    },
+    "frame_span": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "stream_id": {"type": "string", "minLength": 1, "maxLength": 128},
+            "start_frame": {"type": "integer", "minimum": 0},
+            "end_frame": {"type": "integer", "minimum": 0}
+          },
+          "required": ["stream_id", "start_frame", "end_frame"],
+          "type": "object"
+        },
+        {"type": "null"}
+      ],
+      "title": "Frame Span"
     },
     "labels": {
       "items": {
@@ -191,6 +207,7 @@
     "schema_version",
     "status",
     "time_range",
+    "frame_span",
     "labels",
     "evidence_refs",
     "record_sha256",

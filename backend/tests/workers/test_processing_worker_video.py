@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -24,15 +25,19 @@ from uuid import uuid4
 
 import pytest
 from app.application.processing.commands import NewProcessingRun
-from app.application.processing.use_cases import ProcessingRunUseCases
+from app.application.processing.stages import StageFailure
+from app.application.processing.use_cases import ProcessingRunUseCases, ProcessingWorkerUseCases
+from app.application.processing.video_decode_stage import VideoDecodeHandler
 from app.core.config import Settings
 from app.domain.identity.models import ProjectScope
 from app.domain.ingestion.enums import RawAssetFormat, RawAssetSourceType, RawAssetStatus
 from app.domain.ingestion.models import RawAsset
 from app.domain.processing.enums import ProcessingStage, ProcessingStepStatus
+from app.domain.processing.errors import VersionConflictError
 from app.infrastructure.db.base import Base
 from app.infrastructure.db.models.video_frame import VideoFrameModel
 from app.infrastructure.db.session import create_db_engine, create_session_factory
+from app.infrastructure.processing.video_adapter import RawAssetVideoResolver
 from app.infrastructure.repositories.collection_audit import (
     SqlAuditRepository,
     SqlOutboxRepository,
@@ -92,16 +97,27 @@ def _resolve_ffprobe(monkeypatch: pytest.MonkeyPatch) -> None:
         "which",
         lambda name: sys.executable if name == "ffprobe" else None,
     )
-    monkeypatch.setattr(
-        probe_module.subprocess,
-        "run",
-        lambda *_args, **_kwargs: subprocess.CompletedProcess(
-            args=["ffprobe"], returncode=0, stdout=_FRAME_PROBE_JSON, stderr=b""
-        ),
-    )
+    from app.infrastructure.processing import video_adapter
+
+    monkeypatch.setattr(video_adapter.shutil, "which", lambda _name: sys.executable)
+
+    def fake_run(args, **_kwargs):
+        if "-frames:v" in args:
+            Path(args[-1]).write_bytes(b"\x89PNG\r\n\x1a\n" + str(args).encode())
+            return subprocess.CompletedProcess(args=args, returncode=0, stdout=b"", stderr=b"")
+        return subprocess.CompletedProcess(
+            args=args, returncode=0, stdout=_FRAME_PROBE_JSON, stderr=b""
+        )
+
+    monkeypatch.setattr(probe_module.subprocess, "run", fake_run)
 
 
-def _worker(factory: sessionmaker[Session], objects: dict[str, bytes]) -> ProcessingRunWorker:
+def _worker(
+    factory: sessionmaker[Session],
+    objects: dict[str, bytes],
+    *,
+    artifacts: FakeArtifactStore | None = None,
+) -> ProcessingRunWorker:
     reader = FakeObjectReader(objects)
     return ProcessingRunWorker(
         factory,
@@ -112,7 +128,7 @@ def _worker(factory: sessionmaker[Session], objects: dict[str, bytes]) -> Proces
         ),
         inspector=reader,
         reader=reader,
-        artifacts=FakeArtifactStore(),
+        artifacts=artifacts or FakeArtifactStore(),
     )
 
 
@@ -171,7 +187,12 @@ def test_video_asset_decodes_to_frames_and_normalized_time(env) -> None:
     scope = ProjectScope(ids.project_a, actor_id=ids.editor_a)
     asset = _seed_video_asset(factory, ids)
     run_id = _create_run(factory, ids, asset=asset)
-    worker = _worker(factory, {asset.object_key: b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64})
+    artifacts = FakeArtifactStore()
+    worker = _worker(
+        factory,
+        {asset.object_key: b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64},
+        artifacts=artifacts,
+    )
 
     result = worker.process_once(now=_now())
 
@@ -187,6 +208,11 @@ def test_video_asset_decodes_to_frames_and_normalized_time(env) -> None:
         assert first.decode_status == "OK"
         assert first.asset_id == asset.asset_id
         assert first.parser_version.startswith("ddp.video_decode/")
+        assert first.frame_object_ref.startswith(
+            f"processing/video-frames/{ids.project_a}/{asset.asset_id}/camera/"
+        )
+        png = artifacts.read_bytes(first.frame_object_ref, max_bytes=1024)
+        assert first.frame_hash == hashlib.sha256(png).hexdigest()
         # 归一化列由 TIMESTAMP_NORMALIZE 填写，不再是 NULL
         assert first.timestamp_normalized_seconds == Decimal("0.000000000")
         assert first.normalize_method == "SECONDS_IDENTITY"
@@ -202,6 +228,70 @@ def test_video_asset_decodes_to_frames_and_normalized_time(env) -> None:
     normalize_step = by_stage[ProcessingStage.TIMESTAMP_NORMALIZE.value]
     assert normalize_step.status == ProcessingStepStatus.SUCCEEDED.value
     assert "已归一化 3 行" in (normalize_step.log_summary or "")
+
+
+def test_video_advance_conflict_cleans_uncommitted_png_objects(env, monkeypatch) -> None:
+    """帧索引已 flush、运行推进未提交时，不得留下孤立帧对象。"""
+    factory, ids = env
+    asset = _seed_video_asset(factory, ids)
+    _create_run(factory, ids, asset=asset)
+    artifacts = FakeArtifactStore()
+    worker = _worker(
+        factory,
+        {asset.object_key: b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64},
+        artifacts=artifacts,
+    )
+    original_advance = ProcessingWorkerUseCases.advance
+
+    def conflicting_advance(self, scope, run_id, stage, **kwargs):
+        if stage == ProcessingStage.FRAME_INDEX.value:
+            raise VersionConflictError()
+        return original_advance(self, scope, run_id, stage, **kwargs)
+
+    monkeypatch.setattr(ProcessingWorkerUseCases, "advance", conflicting_advance)
+    result = worker.process_once(now=_now())
+    assert result["status"] == RunProcessingStatus.PUBLISHED.value
+    assert not any(key.startswith("processing/video-frames/") for key in artifacts.keys())
+    with factory() as session:
+        assert session.scalars(select(VideoFrameModel)).all() == []
+
+
+def test_video_failure_after_flush_rolls_back_frames_and_objects(env, monkeypatch) -> None:
+    """阶段中途 flush 后失败：失败状态单独提交，帧行与 PNG 一起补偿。"""
+    factory, ids = env
+    asset = _seed_video_asset(factory, ids)
+    run_id = _create_run(factory, ids, asset=asset)
+    artifacts = FakeArtifactStore()
+    worker = _worker(
+        factory,
+        {asset.object_key: b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64},
+        artifacts=artifacts,
+    )
+    monkeypatch.setattr(
+        RawAssetVideoResolver,
+        "resolve",
+        lambda _self, _run: (
+            (asset.asset_id, asset.object_key, "front"),
+            (asset.asset_id, asset.object_key, "wrist"),
+        ),
+    )
+    original_persist = VideoDecodeHandler._persist
+
+    def fail_after_first_flush(self, context, asset_id, stream_id, frames):
+        original_persist(self, context, asset_id, stream_id, frames)
+        if stream_id == "front":
+            raise StageFailure("test_after_flush", "模拟写入后失败", retryable=False)
+
+    monkeypatch.setattr(VideoDecodeHandler, "_persist", fail_after_first_flush)
+    result = worker.process_once(now=_now())
+    assert result["status"] == RunProcessingStatus.PUBLISHED.value
+    assert not any(key.startswith("processing/video-frames/") for key in artifacts.keys())
+    with factory() as session:
+        assert session.scalars(select(VideoFrameModel)).all() == []
+        steps = SqlProcessingRunStepRepository(session).list(
+            ProjectScope(ids.project_a, actor_id=ids.editor_a), run_id=run_id, limit=100
+        )
+        assert any(step.error_code == "test_after_flush" for step in steps)
 
 
 def test_non_video_asset_skips_video_stages(env) -> None:

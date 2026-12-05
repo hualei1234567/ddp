@@ -172,6 +172,75 @@ function RecordPreview({ data }: { data: WorkbenchData }) {
   );
 }
 
+function dataSourceTagColor(dataSource: DataSource): string {
+  switch (dataSource) {
+    case "REAL":
+      return "green";
+    case "SYNTHETIC":
+      return "blue";
+    case "MIXED":
+      return "gold";
+    case "UNKNOWN":
+      return "orange";
+  }
+}
+
+function DataSourceStatus({
+  data,
+  dataSource,
+}: {
+  data: WorkbenchData;
+  dataSource: DataSource;
+}): ReactNode {
+  const serverDataSource = data.sampleSet?.data_source ?? null;
+  const sourceUnavailable = data.sampleSet === null;
+  const declarationDiffers =
+    serverDataSource !== null && serverDataSource !== dataSource;
+
+  return (
+    <Card size="small" title="数据来源事实">
+      <Space direction="vertical" size={8} className="ddp-stack">
+        <Space wrap>
+          <Typography.Text>服务端样本集分类</Typography.Text>
+          <Tag color={dataSourceTagColor(serverDataSource ?? "UNKNOWN")}>
+            {serverDataSource ?? "UNKNOWN"}
+          </Tag>
+          <Typography.Text type="secondary">
+            {sourceUnavailable ? "样本集未返回，来源事实不可用" : "服务端事实"}
+          </Typography.Text>
+        </Space>
+        <Space wrap>
+          <Typography.Text>本次提交声明</Typography.Text>
+          <Tag color={dataSourceTagColor(dataSource)}>{dataSource}</Tag>
+          {declarationDiffers ? (
+            <Typography.Text type="secondary">
+              与服务端样本集分类不同，提交后仍以服务端校验为准
+            </Typography.Text>
+          ) : null}
+        </Space>
+        <Typography.Text type="secondary">
+          外部来源实体：当前工作台未提供，请查看血缘；样本集分类不等同于数据源实体。
+        </Typography.Text>
+        {sourceUnavailable ? (
+          <Alert
+            type="warning"
+            showIcon
+            message="数据来源事实暂不可用"
+            description="样本集加载失败；当前 UNKNOWN 仅表示未测量，不代表 REAL。请重试后再确认来源。"
+          />
+        ) : dataSource === "UNKNOWN" ? (
+          <Alert
+            type="warning"
+            showIcon
+            message="数据来源为 UNKNOWN"
+            description="来源尚未测量或归因，不能将 UNKNOWN 视为 REAL。"
+          />
+        ) : null}
+      </Space>
+    </Card>
+  );
+}
+
 function Summary({ data }: { data: WorkbenchData }) {
   return (
     <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} size="small" bordered>
@@ -340,6 +409,7 @@ export default function WorkbenchBody({
         />
       ) : null}
       <AnnotationFeedbackAlert feedback={feedback} />
+      <DataSourceStatus data={data} dataSource={dataSource} />
       {!online ? (
         <Alert
           type="warning"
@@ -522,12 +592,25 @@ export default function WorkbenchBody({
                               {
                                 key: episode.episode_id,
                                 label: (
-                                  <Space size={8}>
+                                  <Space size={8} wrap>
                                     <span>
                                       Episode ·{" "}
-                                      {episode.code ??
-                                        episode.episode_id.slice(0, 8)}
+                                      {episode.code?.trim() || "code 未返回"}
                                     </span>
+                                    <IdentifierValue
+                                      value={episode.episode_id}
+                                      label="Episode ID"
+                                    />
+                                    <Typography.Text type="secondary">
+                                      谱系
+                                    </Typography.Text>
+                                    <IdentifierValue
+                                      value={episode.episode_lineage_id}
+                                      label="Episode 谱系 ID"
+                                    />
+                                    <Typography.Text type="secondary">
+                                      v{episode.episode_version}
+                                    </Typography.Text>
                                     {hasEpisodeErrors ? (
                                       <Tag color="error">有待修正项</Tag>
                                     ) : null}

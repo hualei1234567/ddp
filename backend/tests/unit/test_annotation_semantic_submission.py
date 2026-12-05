@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from app.domain.annotation.enums import AnnotationLabelType, AnnotationLevel
-from app.domain.annotation.errors import LabelValueInvalidError
+from app.domain.annotation.errors import DomainValidationError, LabelValueInvalidError
 from app.domain.annotation.schema import LabelDefinition
 from app.domain.annotation.submission import (
     AnnotationRecord,
@@ -25,6 +25,7 @@ from app.domain.annotation.submission import (
 def make_record(
     *labels: dict[str, object],
     episode_id: UUID | None = None,
+    time_range: dict[str, object] | None = None,
 ) -> AnnotationRecord:
     return AnnotationRecord(
         annotation_id=uuid4(),
@@ -34,6 +35,7 @@ def make_record(
         submission_id=uuid4(),
         episode_id=episode_id or uuid4(),
         episode_version=1,
+        time_range=time_range,
         task_id=uuid4(),
         schema_id=uuid4(),
         schema_version=1,
@@ -73,6 +75,32 @@ def semantic_definitions() -> tuple[LabelDefinition, ...]:
 
 def span(start: int, end: int) -> dict[str, object]:
     return {"start_time_ns": start, "end_time_ns": end, "time_domain": "UTC"}
+
+
+def test_record_time_range_requires_episode_bounds() -> None:
+    record = make_record({"label_key": "action", "value": "PICK"}, time_range=span(10, 20))
+    with pytest.raises(DomainValidationError, match="缺少 Episode 时间边界"):
+        record.validate_episode_bounds(None)
+    make_record({"label_key": "action", "value": "PICK"}).validate_episode_bounds(None)
+
+
+def test_adjacent_record_time_ranges_share_exclusive_boundary() -> None:
+    for start, end in ((1_000, 1_500), (1_500, 2_000)):
+        record = make_record({"label_key": "action", "value": "PICK"}, time_range=span(start, end))
+        record.validate_episode_bounds((1_000, 2_000))
+
+
+@pytest.mark.parametrize("start,end", ((1_500, 1_500), (1_600, 1_500)))
+def test_record_time_range_rejects_empty_or_reversed(start: int, end: int) -> None:
+    with pytest.raises(DomainValidationError, match="必须小于"):
+        make_record({"label_key": "action", "value": "PICK"}, time_range=span(start, end))
+
+
+@pytest.mark.parametrize("start,end", ((999, 1_500), (1_500, 2_001)))
+def test_record_time_range_rejects_episode_overflow(start: int, end: int) -> None:
+    record = make_record({"label_key": "action", "value": "PICK"}, time_range=span(start, end))
+    with pytest.raises(DomainValidationError, match="标注时间片段超出 Episode 范围"):
+        record.validate_episode_bounds((1_000, 2_000))
 
 
 # ---- FR-016/017：三级语义层级包含 ----

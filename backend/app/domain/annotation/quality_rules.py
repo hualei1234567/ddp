@@ -249,7 +249,7 @@ def evaluate_time_range_within_episode(
 ) -> RuleOutcome:
     """记录声明的 ``time_range`` 必须落在所属 Episode 的时间边界内。
 
-    Episode 边界由调用方传入。提交草稿时的硬校验（``submission._validate_record_bounds``）
+    Episode 边界由调用方传入。提交草稿时的硬校验（``AnnotationRecord.validate_episode_bounds``）
     已经拦过一次，本规则覆盖的是**存量的、绕过创建路径写入的记录**：
     质量检查是对已落库数据的独立复核，不能假设写入路径永远正确。
     """

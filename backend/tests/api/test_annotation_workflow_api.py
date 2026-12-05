@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+from app.domain.identity.models import PlatformRole
 from app.infrastructure.db.models.annotation_work import (
     AnnotationAssignmentEvent,
 )
@@ -12,6 +13,7 @@ from app.infrastructure.db.models.annotation_work import (
     AnnotationTask as AnnotationTaskModel,
 )
 from app.infrastructure.db.models.collection import AuditLog, OutboxEvent
+from app.infrastructure.db.models.identity import User
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -1294,6 +1296,92 @@ def test_task_create_without_required_skills_defaults_empty(
     )
     assert created.status_code == 201, created.text
     assert created.json()["required_skills"] == []
+
+
+def test_platform_admin_can_approve_self_created_task_with_explicit_audit(
+    api_db: tuple[sessionmaker[Session], ApiIds],
+) -> None:
+    factory, ids = api_db
+    editor = make_client(factory, ids.editor_a)
+    owner = make_client(factory, ids.owner_a)
+    admin_id = uuid4()
+    with factory() as session:
+        session.add(User(id=admin_id, display_name="平台管理员"))
+        session.commit()
+    admin = make_client(factory, admin_id, platform_role=PlatformRole.ADMIN)
+    seed_episode(factory, ids.project_a, ids.editor_a, "EP-ADMIN-SELF-APPROVE")
+    schema = create_published_schema(editor, owner, ids.project_a, "schema-admin-self-approve")
+    sample_set = create_snapshot_set(editor, ids.project_a, "sample-admin-self-approve")
+
+    created = admin.post(
+        url(ids.project_a, "/annotation-tasks"),
+        json={
+            "code": "task-admin-self-approve",
+            "name": "管理员自审批任务",
+            "sample_set_id": sample_set["sample_set_id"],
+            "schema_id": schema["schema_id"],
+            "target_item_count": 1,
+            "target_episode_count": 1,
+        },
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["task_id"]
+
+    submitted = admin.post(
+        url(ids.project_a, f"/annotation-tasks/{task_id}/actions/submit-review"),
+        headers={"If-Match": '"1"'},
+        json={},
+    )
+    assert submitted.status_code == 200, submitted.text
+
+    approved = admin.post(
+        url(ids.project_a, f"/annotation-tasks/{task_id}/actions/approve"),
+        headers={"If-Match": '"2"'},
+        json={},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "APPROVED"
+
+    with factory() as session:
+        audit = session.scalar(
+            select(AuditLog)
+            .where(
+                AuditLog.resource_id == UUID(task_id),
+                AuditLog.action == "approve",
+            )
+            .order_by(AuditLog.occurred_at.desc())
+        )
+        assert audit is not None
+        assert audit.actor_user_id == admin_id
+        assert audit.details["admin_self_approval"] is True
+
+    member_sample_set = create_snapshot_set(editor, ids.project_a, "sample-owner-self-denied")
+    member_created = owner.post(
+        url(ids.project_a, "/annotation-tasks"),
+        json={
+            "code": "task-owner-self-denied",
+            "name": "普通负责人自审批任务",
+            "sample_set_id": member_sample_set["sample_set_id"],
+            "schema_id": schema["schema_id"],
+            "target_item_count": 1,
+            "target_episode_count": 1,
+        },
+    )
+    assert member_created.status_code == 201, member_created.text
+    member_task_id = member_created.json()["task_id"]
+    member_submitted = owner.post(
+        url(ids.project_a, f"/annotation-tasks/{member_task_id}/actions/submit-review"),
+        headers={"If-Match": '"1"'},
+        json={},
+    )
+    assert member_submitted.status_code == 200, member_submitted.text
+    member_approved = owner.post(
+        url(ids.project_a, f"/annotation-tasks/{member_task_id}/actions/approve"),
+        headers={"If-Match": '"2"'},
+        json={},
+    )
+    assert member_approved.status_code == 403
+    assert member_approved.json()["error"]["code"] == "forbidden"
 
 
 def test_assignment_rejected_when_annotator_missing_skill(

@@ -5,6 +5,7 @@ import type {
   AnnotationSchema,
   AnnotationSubmission,
   AnnotationTask,
+  DataSource,
 } from "../types/annotation";
 import type { Episode } from "../types/collection";
 import { ApiError } from "./api";
@@ -46,6 +47,17 @@ export interface WorkbenchLoadResult {
   data: WorkbenchData | null;
   error: ApiError | null;
   partialErrors: WorkbenchPartialError[];
+}
+
+/**
+ * 计算工作台提交声明的初始来源：优先服务端样本集分类，
+ * 只有用户明确覆盖后才使用声明值；缺少样本集事实时保留 UNKNOWN。
+ */
+export function resolveWorkbenchDataSource(
+  data: WorkbenchData | null,
+  declared: DataSource | null,
+): DataSource {
+  return declared ?? data?.sampleSet?.data_source ?? "UNKNOWN";
 }
 
 export function asApiError(caught: unknown, fallback: string): ApiError {

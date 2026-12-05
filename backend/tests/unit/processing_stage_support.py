@@ -72,6 +72,9 @@ class FakeArtifactStore:
             raise ObjectTooLargeError(f"对象超过 {max_bytes} 字节上限")
         return data
 
+    def delete_bytes(self, object_key: str) -> None:
+        self._objects.pop(object_key, None)
+
     def keys(self) -> list[str]:
         return sorted(self._objects)
 

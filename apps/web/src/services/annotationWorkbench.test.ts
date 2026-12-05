@@ -8,6 +8,7 @@ import {
 import {
   buildWorkbenchRecords,
   hasHiddenRequiredLabels,
+  resolveWorkbenchDataSource,
   schemaSnapshotMatches,
 } from "./annotationWorkbench";
 import type { TrackSegmentItem } from "./multiTrackTimeline";
@@ -126,5 +127,30 @@ describe("工作台提交载荷与快照", () => {
         ],
       }),
     ).toBe(true);
+  });
+
+  it("优先采用服务端样本集来源分类，未知时不伪造 REAL", () => {
+    expect(resolveWorkbenchDataSource(workbenchDataFixture, null)).toBe("REAL");
+    expect(resolveWorkbenchDataSource(workbenchDataFixture, "MIXED")).toBe(
+      "MIXED",
+    );
+    expect(
+      resolveWorkbenchDataSource(
+        { ...workbenchDataFixture, sampleSet: null },
+        null,
+      ),
+    ).toBe("UNKNOWN");
+    expect(
+      resolveWorkbenchDataSource(
+        {
+          ...workbenchDataFixture,
+          sampleSet: {
+            ...workbenchDataFixture.sampleSet!,
+            data_source: "UNKNOWN",
+          },
+        },
+        null,
+      ),
+    ).toBe("UNKNOWN");
   });
 });

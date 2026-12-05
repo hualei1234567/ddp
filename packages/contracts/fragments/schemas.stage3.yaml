@@ -387,7 +387,12 @@ AnnotationSubmissionCreate:
     records:
       type: array
       minItems: 1
-      items: {type: object, additionalProperties: true}
+      items:
+        type: object
+        additionalProperties: true
+        description: >-
+          可选 frame_span（stream_id、start_frame、end_frame）为闭区间帧定位；
+          服务端按同项目 Episode 的帧索引派生纳秒半开 time_range，客户端时间仅供一致性校验。
     data_source: {type: string, enum: [REAL, SYNTHETIC, MIXED, UNKNOWN], default: UNKNOWN}
 
 AnnotationSubmissionActionRequest:
