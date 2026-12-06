@@ -21,7 +21,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -30,6 +30,10 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_project_scope
 from app.core.errors import ValidationFailedError
+from app.domain.episodes.cross_modal_sync import (
+    PairingMode,
+    analyze_cross_modal_error,
+)
 from app.domain.episodes.sync_analysis import (
     FrameRate,
     StreamSyncProfile,
@@ -295,3 +299,61 @@ def get_episode_time_sync_report(
         raise ValidationFailedError(str(exc)) from exc
 
     return StreamSyncAnalysisOut.model_validate(report.to_payload())
+
+
+class CrossModalErrorRequest(BaseModel):
+    """跨模态时间误差分布请求体。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    video_timestamps_ns: list[int] = Field(description="视频帧 PTS 时间戳序列（纳秒）")
+    state_timestamps_ns: list[int] = Field(description="状态/动作流时间戳序列（纳秒）")
+    pairing_mode: Literal["INDEX", "NEAREST"] = Field(
+        default="INDEX",
+        description="配对模式：INDEX（逐索引等长配对）或 NEAREST（最近邻二分匹配）",
+    )
+
+
+class CrossModalErrorReportOut(BaseModel):
+    """跨模态时间误差分布报告。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: str = Field(description="ALIGNED / EXCEEDED / UNKNOWN")
+    pairing_mode: str = Field(description="INDEX / NEAREST")
+    tolerance_ns: int = Field(description="容忍阈值（纳秒）")
+    video_count: int = Field(description="视频帧数量")
+    state_count: int = Field(description="状态帧数量")
+    paired_count: int = Field(description="成功配对样本数")
+    min_abs_error_ns: int | None = Field(description="最小绝对误差（纳秒）")
+    max_abs_error_ns: int | None = Field(description="最大绝对误差（纳秒）")
+    mean_abs_error_ns: float | None = Field(description="平均绝对误差（纳秒）")
+    p50_abs_error_ns: int | None = Field(description="P50 绝对误差（纳秒）")
+    p95_abs_error_ns: int | None = Field(description="P95 绝对误差（纳秒）")
+    p99_abs_error_ns: int | None = Field(description="P99 绝对误差（纳秒）")
+    mean_signed_error_ns: float | None = Field(description="有符号平均偏移（纳秒）")
+    drift_slope_ppm: float | None = Field(description="误差随时间的漂移斜率（ppm）")
+    issues: list[str] = Field(description="问题码列表")
+
+
+@router.post(
+    "/episodes/cross-modal-sync-error",
+    response_model=CrossModalErrorReportOut,
+    summary="跨模态时间误差分布分析（纯计算，不落库）",
+)
+def evaluate_cross_modal_sync_error(
+    payload: CrossModalErrorRequest,
+    scope: ReadScope,
+    tolerance_ns: Annotated[int, Query(ge=0, le=10_000_000_000)] = DEFAULT_TOLERANCE_NS,
+) -> CrossModalErrorReportOut:
+    """计算视频 PTS 与状态流时间戳之间的跨模态误差分布（P50/P95/P99/均值/漂移斜率）。"""
+    try:
+        report = analyze_cross_modal_error(
+            payload.video_timestamps_ns,
+            payload.state_timestamps_ns,
+            pairing_mode=PairingMode(payload.pairing_mode),
+            tolerance_ns=tolerance_ns,
+        )
+    except SyncDriftError as exc:
+        raise ValidationFailedError(str(exc)) from exc
+    return CrossModalErrorReportOut.model_validate(report.to_payload())
