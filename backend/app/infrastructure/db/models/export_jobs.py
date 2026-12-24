@@ -25,6 +25,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.domain.datasets.enums import (
     ExportFormat,
     ExportJobStatus,
+    ExportLoadableScope,
     ExportVerificationStatus,
 )
 from app.infrastructure.db.base import Base
@@ -95,6 +96,12 @@ class ExportJobModel(Base):
         server_default=text("'UNVERIFIED'"),
     )
     verification_evidence_ref: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    loadable_scope: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default=ExportLoadableScope.METADATA_ONLY.value,
+        server_default=text("'METADATA_ONLY'"),
+    )
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
     )
@@ -131,6 +138,10 @@ class ExportJobModel(Base):
         CheckConstraint(
             f"verification_status IN ({_values(ExportVerificationStatus)})",
             name="verification_status_allowed",
+        ),
+        CheckConstraint(
+            f"loadable_scope IN ({_values(ExportLoadableScope)})",
+            name="loadable_scope_allowed",
         ),
         CheckConstraint("length(format_version) >= 1", name="format_version_non_empty"),
         CheckConstraint("length(exporter_id) >= 1", name="exporter_id_non_empty"),

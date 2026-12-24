@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -94,9 +94,9 @@ class ExportJob:
     log_ref: str | None = None
     verification_status: ExportVerificationStatus | str = ExportVerificationStatus.UNVERIFIED
     verification_evidence_ref: str | None = None
-    #: 产物结构范围由格式唯一派生（见 ``EXPORT_FORMAT_LOADABLE_SCOPE``），
-    #: 不落库、不接受外部赋值，避免与格式漂移。
-    loadable_scope: ExportLoadableScope = field(init=False, default=None)  # type: ignore[assignment]
+    #: 产物结构范围由服务端事实派生并持久化；旧任务/新建任务默认
+    #: ``METADATA_ONLY``，客户端 API 不接受该字段。
+    loadable_scope: ExportLoadableScope | str | None = None
     row_version: int = 1
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -104,18 +104,17 @@ class ExportJob:
     updated_by: UUID | None = None
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "format", coerce_format(self.format))
+        requested_scope = self.loadable_scope
         object.__setattr__(
             self,
             "loadable_scope",
-            EXPORT_FORMAT_LOADABLE_SCOPE[coerce_format(self.format)],
+            EXPORT_FORMAT_LOADABLE_SCOPE[self.format]
+            if requested_scope is None
+            else coerce_enum(requested_scope, ExportLoadableScope, "loadable_scope"),
         )
         for name in ("export_job_id", "project_id", "dataset_version_id", "requested_by"):
             required_uuid(getattr(self, name), name)
-        object.__setattr__(
-            self,
-            "format",
-            coerce_format(self.format),
-        )
         # 格式与版本必须成对：``format_version`` 是下游判断"这份产物是什么"
         # 的依据，交叉组合（CANONICAL + lerobot 版本）会让 Loader 用错解析器。
         expected_version = expected_format_version(self.format)
@@ -212,6 +211,11 @@ class ExportJob:
             object.__setattr__(self, name, optional_uuid(getattr(self, name), name))
         object.__setattr__(self, "row_version", positive_int(self.row_version, "row_version"))
         self._assert_invariants()
+
+    def with_loadable_scope(self, scope: ExportLoadableScope | str) -> ExportJob:
+        """由服务端在产物事实完整后更新 scope；客户端不得直接提交。"""
+        resolved = coerce_enum(scope, ExportLoadableScope, "loadable_scope")
+        return replace(self, loadable_scope=resolved)
 
     def _assert_invariants(self) -> None:
         status = ExportJobStatus(self.status)
@@ -450,6 +454,7 @@ def new_export_job(
     timeout_seconds: int,
     max_attempts: int,
     format_version: str = EXPORT_FORMAT_VERSION_LE_ROBOT,
+    loadable_scope: ExportLoadableScope | str | None = None,
 ) -> ExportJob:
     return ExportJob(
         export_job_id=export_job_id,
@@ -464,6 +469,7 @@ def new_export_job(
         idempotency_key=idempotency_key,
         requested_by=requested_by,
         output_prefix=output_prefix,
+        loadable_scope=loadable_scope,
         timeout_seconds=timeout_seconds,
         max_attempts=max_attempts,
         created_at=now,
