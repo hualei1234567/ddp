@@ -163,12 +163,8 @@ def test_payload_hash_is_stable() -> None:
     assert payload_sha256(b"abc") != payload_sha256(b"abd")
 
 
-def test_max_frames_limit_uses_actual_read_rows(tmp_path: Path) -> None:
-    """帧数上限生效，且用**实际读取行数**而非数据集总行数。
-
-    这是实现时真实踩到的 bug：用 ``shape[0]`` 会把未读取的行也当成有数据，
-    导致 max_frames=7 却产出 20 条记录。
-    """
+def test_max_frames_is_a_chunk_size_and_never_truncates_dataset(tmp_path: Path) -> None:
+    """max_frames 只是有界读取块大小，不能把数据集静默截断。"""
     f = _build_demo_hdf5(tmp_path / "e.hdf5", frames=20)
     rec = extract_robomimic_demo(
         read_slice=read_hdf5_dataset_slice,
@@ -177,8 +173,13 @@ def test_max_frames_limit_uses_actual_read_rows(tmp_path: Path) -> None:
         layout=_LAYOUT,
         max_frames=7,
     )
-    assert len(rec["observations"]) == 7  # type: ignore[arg-type]
-    assert len(rec["actions"]) == 7  # type: ignore[arg-type]
+    assert len(rec["observations"]) == 20  # type: ignore[arg-type]
+    assert len(rec["actions"]) == 20  # type: ignore[arg-type]
+    assert rec["frame_count"] == 20
+    assert rec["source_frame_count"] == 20
+    assert rec["frame_truncated"] is False
+    assert rec["frame_readiness"] == "FRAMES"
+    assert rec["timestamp_provenance"] == "SOURCE_DATASET"
 
 
 def test_missing_optional_dataset_is_tolerated_but_read_error_is_not(tmp_path: Path) -> None:
