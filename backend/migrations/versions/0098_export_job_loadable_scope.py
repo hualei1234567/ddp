@@ -87,6 +87,7 @@ def downgrade() -> None:
                     batch.drop_column(_COLUMN)
     else:
         if constraint_name:
-            op.drop_constraint(constraint_name, _TABLE, type_="check")
+            # 传逻辑名，让 SQLAlchemy naming convention 只生成一次物理名称。
+            op.drop_constraint("loadable_scope_allowed", _TABLE, type_="check")
         if _has_column(connection):
             op.drop_column(_TABLE, _COLUMN)
