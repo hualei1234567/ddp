@@ -5,6 +5,16 @@ from app.application.processing.calibration_stage import (
     CalibrationValidationHandler,
 )
 from app.application.processing.commands import NewProcessingRun
+from app.application.processing.episode_binding import (
+    EpisodeBindingBatchResult,
+    EpisodeBindingInput,
+    EpisodeBindingResult,
+    EpisodeBindingWriteStatus,
+    StreamEpisodeBindingService,
+)
+from app.application.processing.episode_binding_coordinator import (
+    StreamEpisodeBindingCoordinator,
+)
 from app.application.processing.metadata_stage import (
     MAX_METADATA_OBJECTS,
     FormatParsingHandler,
@@ -51,6 +61,10 @@ __all__ = [
     "CalibrationValidationHandler",
     "ConcurrentRunUpdate",
     "EpisodeQualityGateway",
+    "EpisodeBindingBatchResult",
+    "EpisodeBindingInput",
+    "EpisodeBindingResult",
+    "EpisodeBindingWriteStatus",
     "EpisodeSegmentationHandler",
     "FormatParsingHandler",
     "MetadataExtractionHandler",
@@ -63,6 +77,8 @@ __all__ = [
     "QualityCheckHandler",
     "TimeAlignmentHandler",
     "StreamExtractionHandler",
+    "StreamEpisodeBindingService",
+    "StreamEpisodeBindingCoordinator",
     "default_handlers",
     "resolve_episode_ids",
     "time_alignment_report_key",

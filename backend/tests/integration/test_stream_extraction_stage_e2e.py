@@ -145,6 +145,9 @@ def test_stage_downloads_extracts_and_writes_artifacts(tmp_path: Path) -> None:
         assert artifact.size_bytes > 0
         assert artifact.checksum_sha256 and len(artifact.checksum_sha256) == 64
         assert artifact.source_ref == key
+        assert artifact.provenance["demo_index"] in {0, 1}
+        assert artifact.provenance["source_ref"] == key
+        assert artifact.provenance["binding_status"] == "UNBOUND"
     # 5) 产物内容可解析，且逐帧记录数量正确
     first = next(iter(artifacts.written.values())).decode()
     lines = [line for line in first.split("\n") if line]
@@ -152,6 +155,13 @@ def test_stage_downloads_extracts_and_writes_artifacts(tmp_path: Path) -> None:
     meta = json.loads(lines[0])["_meta"]
     assert meta["action_source"] == "PRESENT"
     assert meta["schema_version"] == STREAM_SCHEMA_VERSION
+    provenance = [
+        json.loads(data.decode().split("\n")[0])["_meta"] for data in artifacts.written.values()
+    ]
+    assert {item["demo_index"] for item in provenance} == {0, 1}
+    assert {item["source_ref"] for item in provenance} == {key}
+    assert {item["binding_status"] for item in provenance} == {"UNBOUND"}
+    assert all("episode_id" not in item and "episode_version" not in item for item in provenance)
 
 
 def test_stage_skips_when_no_hdf5_input(tmp_path: Path) -> None:

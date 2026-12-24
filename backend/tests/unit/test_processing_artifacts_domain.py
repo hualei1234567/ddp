@@ -60,6 +60,31 @@ def test_artifact_accepts_complete_record() -> None:
     assert artifact.stage == ProcessingStage.METADATA_EXTRACTION.value
     assert artifact.size_bytes == 512
     assert artifact.checksum_sha256 == "a" * 64
+    assert artifact.provenance == {}
+
+
+def test_artifact_accepts_and_copies_json_object_provenance() -> None:
+    provenance = {
+        "demo_index": 3,
+        "source_ref": "raw/p/asset.hdf5",
+        "binding_status": "UNBOUND",
+        "details": {"layout": "robomimic_hdf5_v1.5"},
+    }
+
+    artifact = _artifact(provenance=provenance)
+    provenance["demo_index"] = 99
+
+    assert artifact.provenance["demo_index"] == 3
+    assert artifact.provenance["details"] == {"layout": "robomimic_hdf5_v1.5"}
+
+
+def test_artifact_rejects_non_json_object_provenance() -> None:
+    with pytest.raises(DomainValidationError, match="provenance 必须是 JSON 对象"):
+        _artifact(provenance=["not", "an", "object"])
+    with pytest.raises(DomainValidationError, match="JSON 键必须是字符串"):
+        _artifact(provenance={1: "invalid-key"})
+    with pytest.raises(DomainValidationError, match="不支持的 JSON 类型"):
+        _artifact(provenance={"bad": object()})
 
 
 def test_artifact_kind_must_be_known() -> None:

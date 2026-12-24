@@ -305,8 +305,31 @@ def _row_width(shape: tuple[int, ...]) -> int:
     return width
 
 
-def render_ndjson(record: dict[str, object]) -> bytes:
-    """把一个 demo 的提取结果渲染为 NDJSON（首行 meta + 逐帧一行）。"""
+def render_ndjson(
+    record: dict[str, object],
+    *,
+    demo_index: int | None = None,
+    source_ref: str | None = None,
+) -> bytes:
+    """把一个 demo 的提取结果渲染为 NDJSON（首行 meta + 逐帧一行）。
+
+    ``demo_index`` 与 ``source_ref`` 由 handler 从当前处理上下文显式传入；不从
+    产物 key 反解析。未传 provenance 时保留旧的直接调用输出，供既有离线
+    调试/证据脚本继续读取；阶段产物路径始终传入这两个真实值。
+    """
+    if (demo_index is None) != (source_ref is None):
+        raise ValueError("demo_index 与 source_ref 必须同时提供")
+    provenance: dict[str, object] = {}
+    if demo_index is not None:
+        if isinstance(demo_index, bool) or not isinstance(demo_index, int) or demo_index < 0:
+            raise ValueError("demo_index 必须是非负整数")
+        if not isinstance(source_ref, str) or not source_ref:
+            raise ValueError("source_ref 必须是非空原始对象 key")
+        provenance = {
+            "demo_index": demo_index,
+            "source_ref": source_ref,
+            "binding_status": "UNBOUND",
+        }
     header = {
         "_meta": {
             "schema_version": STREAM_SCHEMA_VERSION,
@@ -316,6 +339,7 @@ def render_ndjson(record: dict[str, object]) -> bytes:
             "action_source": (
                 "PRESENT" if record.get("actions") is not None else "ACTION_SOURCE_ABSENT"
             ),
+            **provenance,
         }
     }
     lines = [json.dumps(header, ensure_ascii=False, sort_keys=True)]
@@ -407,7 +431,7 @@ class StreamExtractionHandler:
                 )
                 if not record["observations"] and record["actions"] is None:
                     continue
-                data = render_ndjson(record)
+                data = render_ndjson(record, demo_index=index, source_ref=ref)
                 key = stream_artifact_key(project_id, run_id, self._layout.layout_id, index)
                 self._artifacts.put_bytes(key, data)
                 artifact_descs.append(
@@ -419,6 +443,11 @@ class StreamExtractionHandler:
                         size_bytes=len(data),
                         checksum_sha256=payload_sha256(data).removeprefix("sha256:"),
                         source_ref=ref,
+                        provenance={
+                            "demo_index": index,
+                            "source_ref": ref,
+                            "binding_status": "UNBOUND",
+                        },
                     )
                 )
                 output_refs.append(key)

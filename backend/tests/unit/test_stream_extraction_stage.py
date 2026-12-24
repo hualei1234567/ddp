@@ -23,6 +23,7 @@ from app.application.processing.stream_extraction_stage import (
     stream_artifact_key,
 )
 from ddp_data.hdf5 import read_hdf5_dataset_slice
+from ddp_data.lerobot.frame_dataset import parse_stream_extraction_ndjson
 
 h5py = pytest.importorskip("h5py", reason="需要官方 h5py SDK 构造或读取 HDF5")
 
@@ -93,8 +94,19 @@ def test_empty_action_source_returns_none_not_empty_list(tmp_path: Path) -> None
     assert rec["actions"] is None
     assert rec["observations"]
 
-    meta = json.loads(render_ndjson(rec).decode().split("\n")[0])["_meta"]
+    meta = json.loads(
+        render_ndjson(
+            rec,
+            demo_index=0,
+            source_ref="raw/project/source.hdf5",
+        )
+        .decode()
+        .split("\n")[0]
+    )["_meta"]
     assert meta["action_source"] == "ACTION_SOURCE_ABSENT"
+    assert meta["demo_index"] == 0
+    assert meta["source_ref"] == "raw/project/source.hdf5"
+    assert meta["binding_status"] == "UNBOUND"
 
 
 def test_ndjson_lines_are_independently_parseable(tmp_path: Path) -> None:
@@ -103,22 +115,36 @@ def test_ndjson_lines_are_independently_parseable(tmp_path: Path) -> None:
     rec = extract_robomimic_demo(
         read_slice=read_hdf5_dataset_slice, file_path=str(f), demo_index=1, layout=_LAYOUT
     )
-    lines = [line for line in render_ndjson(rec).decode().split("\n") if line]
+    rendered = render_ndjson(rec, demo_index=1, source_ref="raw/project/source.hdf5")
+    lines = [line for line in rendered.decode().split("\n") if line]
     assert len(lines) == 11  # 1 meta + 5 obs + 5 act
     for line in lines:
         json.loads(line)
+    assert len(parse_stream_extraction_ndjson(rendered, fps=20.0)) == 5
 
 
-def test_metadata_declares_schema_version_and_limitations(tmp_path: Path) -> None:
+@pytest.mark.parametrize("demo_index", [0, 1])
+def test_metadata_declares_schema_version_and_provenance(tmp_path: Path, demo_index: int) -> None:
     """meta 行必须声明 schema 版本与已知限制——下游靠它判断能用什么。"""
     f = _build_demo_hdf5(tmp_path / "d.hdf5")
     rec = extract_robomimic_demo(
-        read_slice=read_hdf5_dataset_slice, file_path=str(f), demo_index=0, layout=_LAYOUT
+        read_slice=read_hdf5_dataset_slice,
+        file_path=str(f),
+        demo_index=demo_index,
+        layout=_LAYOUT,
     )
-    meta = json.loads(render_ndjson(rec).decode().split("\n")[0])["_meta"]
+    source_ref = "raw/project/source.hdf5"
+    meta = json.loads(
+        render_ndjson(rec, demo_index=demo_index, source_ref=source_ref).decode().split("\n")[0]
+    )["_meta"]
     assert meta["schema_version"] == STREAM_SCHEMA_VERSION
     assert meta["limitations"] == list(_LAYOUT.limitations)
     assert meta["action_source"] == "PRESENT"
+    assert meta["demo_index"] == demo_index
+    assert meta["source_ref"] == source_ref
+    assert meta["binding_status"] == "UNBOUND"
+    assert "episode_id" not in meta
+    assert "episode_version" not in meta
 
 
 def test_artifact_key_is_stable() -> None:

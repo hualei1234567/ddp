@@ -396,6 +396,7 @@ class ProcessingPipeline:
                     size_bytes=description.size_bytes,
                     checksum_sha256=description.checksum_sha256,
                     source_ref=description.source_ref,
+                    provenance=description.provenance,
                     created_at=now,
                     created_by=scope.actor_id,
                 ),

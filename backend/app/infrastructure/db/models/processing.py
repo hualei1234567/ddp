@@ -18,6 +18,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -310,6 +311,13 @@ class ProcessingArtifactModel(Base):
     checksum_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: 产物来源输入对象（``raw/<project>/<asset>``）；无单一来源时为 NULL。
     source_ref: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    #: 产物血缘事实；历史记录由迁移默认为空对象，不做顺序猜测回填。
+    provenance: Mapped[dict[str, object]] = mapped_column(
+        _JSON_TYPE,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'"),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -322,6 +330,11 @@ class ProcessingArtifactModel(Base):
     )
 
     __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "id",
+            name="uq_processing_artifacts_project_id_id",
+        ),
         UniqueConstraint(
             "run_id",
             "stage",
@@ -350,4 +363,69 @@ class ProcessingArtifactModel(Base):
     )
 
 
-__all__ = ["ProcessingArtifactModel", "ProcessingRunModel", "ProcessingRunStepModel"]
+class ProcessingArtifactEpisodeRefModel(Base):
+    """ProcessingArtifact 的 demo 到 Episode 显式绑定表。
+
+    复合主键保证同一项目内一个 artifact 的一个 ``demo_index`` 只能选择一个
+    Episode；两个复合外键把 artifact、Episode 与 ``project_id`` 一起锁定，避免
+    仅凭 UUID 把不同项目的数据串起来。
+    """
+
+    __tablename__ = "processing_artifact_episode_refs"
+
+    project_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    artifact_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    demo_index: Mapped[int] = mapped_column(Integer, primary_key=True)
+    episode_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    episode_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    episode_manifest_sha256: Mapped[str] = mapped_column(String(71), nullable=False)
+    binding_schema_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    bound_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    bound_by: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "artifact_id"],
+            ["processing_artifacts.project_id", "processing_artifacts.id"],
+            name="fk_processing_artifact_episode_refs_project_artifact",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "episode_id"],
+            ["episodes.project_id", "episodes.id"],
+            name="fk_processing_artifact_episode_refs_project_episode",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("demo_index >= 0", name="demo_index_non_negative"),
+        CheckConstraint("episode_version >= 1", name="episode_version_positive"),
+        CheckConstraint(
+            "length(episode_manifest_sha256) = 71 "
+            "AND substr(episode_manifest_sha256, 1, 7) = 'sha256:'",
+            name="episode_manifest_sha256_format",
+        ),
+        Index(
+            "ix_processing_artifact_episode_refs_project_artifact",
+            "project_id",
+            "artifact_id",
+            "demo_index",
+        ),
+        Index(
+            "ix_processing_artifact_episode_refs_project_episode",
+            "project_id",
+            "episode_id",
+            "episode_version",
+            "artifact_id",
+        ),
+    )
+
+
+__all__ = [
+    "ProcessingArtifactEpisodeRefModel",
+    "ProcessingArtifactModel",
+    "ProcessingRunModel",
+    "ProcessingRunStepModel",
+]

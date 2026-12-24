@@ -338,3 +338,103 @@ def test_parse_stream_extraction_ndjson_roundtrip_to_dataset() -> None:
     ).encode("utf-8")
     with pytest.raises(ValueError, match="不含动作源"):
         parse_stream_extraction_ndjson(absent, fps=20.0)
+
+
+def _stream_ndjson(*rows: dict) -> bytes:
+    lines = [json.dumps({"_meta": {"action_source": "PRESENT"}})]
+    lines.extend(json.dumps(row) for row in rows)
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+@pytest.mark.parametrize("kind", ["observation", "action"])
+def test_parser_rejects_duplicate_frame_index_by_type(kind: str) -> None:
+    rows = [
+        {"type": "observation", "frame_index": 0, "values": [0.1]},
+        {"type": "action", "frame_index": 0, "values": [1.0]},
+        {"type": kind, "frame_index": 0, "values": [2.0]},
+    ]
+
+    with pytest.raises(ValueError, match=rf"重复 {kind} frame_index"):
+        parse_stream_extraction_ndjson(_stream_ndjson(*rows), fps=20.0)
+
+
+@pytest.mark.parametrize(
+    ("index", "message"),
+    [
+        (2, "必须从 0 连续"),
+        (-1, "不能为负数"),
+        (1.0, "必须是整数"),
+        ({"not": "sortable"}, "必须是整数"),
+    ],
+)
+def test_parser_rejects_invalid_frame_index(index: object, message: str) -> None:
+    rows = [
+        {"type": "observation", "frame_index": 0, "values": [0.1]},
+        {"type": "observation", "frame_index": index, "values": [0.2]},
+        {"type": "action", "frame_index": 0, "values": [1.0]},
+        {"type": "action", "frame_index": index, "values": [2.0]},
+    ]
+
+    with pytest.raises(ValueError, match=message):
+        parse_stream_extraction_ndjson(_stream_ndjson(*rows), fps=20.0)
+
+
+def test_parser_preserves_sorted_frame_index_semantics() -> None:
+    raw = _stream_ndjson(
+        {"type": "observation", "frame_index": 1, "values": [0.2], "timestamp_ns": 150},
+        {"type": "action", "frame_index": 1, "values": [2.0]},
+        {"type": "observation", "frame_index": 0, "values": [0.1], "timestamp_ns": 100},
+        {"type": "action", "frame_index": 0, "values": [1.0]},
+    )
+
+    frames = parse_stream_extraction_ndjson(raw, fps=20.0)
+
+    assert [frame["observation"] for frame in frames] == [[0.1], [0.2]]
+    assert [frame["action"] for frame in frames] == [[1.0], [2.0]]
+    assert [frame["timestamp"] for frame in frames] == pytest.approx([0.0, 50 / 1e9])
+
+
+def test_parser_rejects_unknown_type() -> None:
+    raw = _stream_ndjson({"type": "sensor", "frame_index": 0, "values": [0.1]})
+
+    with pytest.raises(ValueError, match="未知 type"):
+        parse_stream_extraction_ndjson(raw, fps=20.0)
+
+
+@pytest.mark.parametrize("values", [None, [True], ["not-a-number"], [float("nan")]])
+def test_parser_rejects_illegal_values(values: object) -> None:
+    raw = _stream_ndjson(
+        {"type": "observation", "frame_index": 0, "values": values},
+        {"type": "action", "frame_index": 0, "values": [1.0]},
+    )
+
+    with pytest.raises(ValueError, match="values"):
+        parse_stream_extraction_ndjson(raw, fps=20.0)
+
+
+@pytest.mark.parametrize(
+    "timestamps, message",
+    [
+        (["not-a-timestamp"], "timestamp_ns"),
+        ([100, 100], "必须严格递增"),
+    ],
+)
+def test_parser_rejects_invalid_timestamps(
+    timestamps: list[object], message: str
+) -> None:
+    rows: list[dict] = []
+    for index, timestamp in enumerate(timestamps):
+        rows.extend(
+            [
+                {
+                    "type": "observation",
+                    "frame_index": index,
+                    "values": [float(index)],
+                    "timestamp_ns": timestamp,
+                },
+                {"type": "action", "frame_index": index, "values": [float(index)]},
+            ]
+        )
+
+    with pytest.raises(ValueError, match=message):
+        parse_stream_extraction_ndjson(_stream_ndjson(*rows), fps=20.0)

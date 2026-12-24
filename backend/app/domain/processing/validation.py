@@ -11,10 +11,13 @@ N4-001 的 :mod:`app.domain.processing.models` 与 N4-002 的
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from uuid import UUID
 
 from app.domain.processing.errors import DomainValidationError
+
+SHA256_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
 def required_uuid(value: object, field_name: str) -> UUID:
@@ -49,6 +52,20 @@ def optional_aware(value: object, field_name: str) -> datetime | None:
     return value
 
 
+def aware_datetime(value: object, field_name: str) -> datetime:
+    """校验必填带时区时间，统一返回原值以便实体按需规范化。"""
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise DomainValidationError(f"{field_name} 必须带时区（UTC）")
+    return value
+
+
+def validate_sha256(value: object, field_name: str) -> str:
+    """校验带 sha256: 前缀的 64 位小写十六进制摘要。"""
+    if not isinstance(value, str) or SHA256_PATTERN.fullmatch(value.strip()) is None:
+        raise DomainValidationError(f"{field_name} 必须为 sha256:<64 位小写十六进制>")
+    return value.strip()
+
+
 def non_negative_int(value: object, field_name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise DomainValidationError(f"{field_name} 必须是非负整数")
@@ -62,10 +79,12 @@ def positive_int(value: object, field_name: str) -> int:
 
 
 __all__ = [
+    "aware_datetime",
     "non_negative_int",
     "optional_aware",
     "optional_text",
     "positive_int",
     "required_text",
     "required_uuid",
+    "validate_sha256",
 ]
