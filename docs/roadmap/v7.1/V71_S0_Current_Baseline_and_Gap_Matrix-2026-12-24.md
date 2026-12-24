@@ -28,7 +28,7 @@
 | Episode/视频/Processing | VERIFIED（软件链） | 导入成功事件物化 Episode、视频解码、帧索引、时间归一化、recover | 当前提交的部署态 G0–G5、真实硬件时钟/标定仍无证据 | `QA-V71-C1`：Hash/PTS/帧引用/Observation-Action/Loader 对账 |
 | 标注工作流 | VERIFIED（实现）/PARTIAL（业务证据） | Schema、样本集、任务、分配、提交、复核、仲裁、帧权威校验 | 真实来源绑定、部署态落库、黄金题熔断与解除未形成当前提交证据 | `QA-V71-D1`：真实栈任务→提交→复核→仲裁→审计回读 |
 | QC/质量门禁 | VERIFIED（实现）/PARTIAL（运营证据） | 质量规则、Finding、同步/异步运行、重跑、差异、Worker、前端 | 真实部署阈值和长期运营效果未重验 | 纳入 B1/D1 的质量记录与下钻证据 |
-| Dataset/Export | PARTIAL | Dataset 版本、质量门禁、Manifest、Lineage、媒体索引、`observations.jsonl` | Backend 主导出仍为 `METADATA_ONLY`，逐帧 writer 尚未成为默认生产路径 | `QA-V71-C1/E1`：冻结版本+帧级导出+官方 Loader |
+| Dataset/Export | PARTIAL | Dataset 版本、质量门禁、Manifest、Lineage、媒体索引、`observations.jsonl`、显式绑定 artifact 只读读取适配 | Backend 主导出仍为 `METADATA_ONLY`，逐帧 reader 尚未接入 Export Worker，官方 Loader 未验收 | `QA-V71-C1/E1`：冻结版本+帧级导出+官方 Loader |
 | Lineage | VERIFIED（实现） | RawAsset→Processing→Episode→Annotation→DatasetVersion→TrainingRun 等查询/写边 | 运营级全链路反查需在 Golden Path 真实证据中补齐 | B1/E1 反查完整链路和 hash |
 | Training/ModelOps | PARTIAL | TrainingRequest、交付、证据入库、评测、反馈、DataRequest | 真实训练脚本/GPU/外部平台未验证；进程内替身不能升格为真实训练 | `QA-V71-E1/F1`：真实 Batch/forward/Loss/optimizer/Checkpoint reload |
 | Badcase/DataRequest | PARTIAL | API/领域闭环和历史进程内证据 | 真实评测驱动的新 Dataset、前后指标改善/回归未验证 | E1/F1 完成真实回流对比 |
@@ -68,6 +68,7 @@
 | V71-M3-02-B | P1 | M3 | ProcessingArtifact→Episode 显式绑定 schema、ORM、仓储、Application service | `backend/app/domain/processing/**`、`backend/app/application/processing/**`、`backend/app/infrastructure/**`、`backend/migrations/versions/0096_*.py`、tests | M0；migration 单 Owner；不执行升级 | 显式 `episode_refs`、项目隔离、幂等/冲突拒绝、历史空绑定兼容 | IN_PROGRESS：domain/ORM/repository/0096/service/静态测试已完成；Alembic upgrade/downgrade 未执行 |
 | V71-M3-02-C | P1 | M3 | STREAM provenance 自描述 | `backend/app/application/processing/stream_extraction_stage.py`、对应 tests | M3-02-B | NDJSON `_meta` 写真实 demo_index/source_ref/UNBOUND，不伪造 Episode | VERIFIED：17 passed/2 skipped，ruff/format/diff check 通过 |
 | V71-M3-02-D | P1 | M3 | 绑定接入 Segmentation + FRAMES Export Worker | `backend/app/application/processing/**`、`backend/app/application/datasets/**`、`backend/app/infrastructure/**`、对应 tests | M3-02-B/C；需真实明确映射 | 仅显式映射绑定；真实对象 Hash/帧结构/全量 Episode 通过后才 FRAMES；默认 METADATA_ONLY 不变 | BLOCKED：尚未接 Segmentation/Export Worker，官方 Loader 与真实 StageArtifact 全链路未验证 |
+| V71-M3-03-A | P1 | M3 | 显式绑定 FrameArtifact 只读读取适配 | `backend/app/application/datasets/frame_artifact_reader.py`、对应 tests | M3-02-B/C | 按 episode_refs 唯一选择 artifact；size/hash/对象/帧解析/时间证据 fail-closed；不创建 ExportArtifact | VERIFIED：14 项目标测试 + 全量 make check 通过；未接 Export Worker |
 | V71-M4-01 | P1 | M4 | 真实训练/Badcase 回流 | `docs/testing/evidence/**`、既有训练/反馈入口 | M1/M3 | 训练证据、评测、Badcase、DataRequest、新 Dataset、前后对比 | BLOCKED：需训练环境 |
 | V71-M5-01 | P1 | M5 | 六类工作台产品化验收 | `apps/web/src/pages/**`、组件测试；路由单 Owner | M1 | 真实 API、状态矩阵、长任务、下钻、无假数据 | PLANNED |
 | V71-M6-01 | P1 | M6 | Worker/对象存储/观测可靠性 | `backend/app/workers/**`、`scripts/ops/**`、`infra/monitoring/**`、tests | M0；共享契约/迁移串行 | 重复/超时/崩溃重投/DLQ、对象一致性、readiness/health、告警证据 | PLANNED |
