@@ -31,7 +31,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -82,6 +82,8 @@ class StageArtifact:
     checksum_sha256: str | None = None
     #: 产物来源输入对象；无单一来源时为 ``None``。
     source_ref: str | None = None
+    #: 真实产物血缘；由阶段显式提供，不从 object_key 或 RawAsset 顺序推断。
+    provenance: Mapping[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

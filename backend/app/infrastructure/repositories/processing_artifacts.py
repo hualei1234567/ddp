@@ -17,7 +17,11 @@ from sqlalchemy.orm import Session
 
 from app.domain.identity.models import ProjectScope
 from app.domain.processing.artifacts import ProcessingArtifact
-from app.infrastructure.db.models.processing import ProcessingArtifactModel
+from app.domain.processing.episode_refs import ProcessingArtifactEpisodeRef
+from app.infrastructure.db.models.processing import (
+    ProcessingArtifactEpisodeRefModel,
+    ProcessingArtifactModel,
+)
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -42,8 +46,24 @@ def _artifact(row: ProcessingArtifactModel) -> ProcessingArtifact:
         size_bytes=row.size_bytes,
         checksum_sha256=row.checksum_sha256,
         source_ref=row.source_ref,
+        provenance=row.provenance or {},
         created_at=_as_utc(row.created_at),
         created_by=row.created_by,
+    )
+
+
+def _episode_ref(row: ProcessingArtifactEpisodeRefModel) -> ProcessingArtifactEpisodeRef:
+    """把 SQLite 可能回读的 naive 时间在仓储边界补成 UTC。"""
+    return ProcessingArtifactEpisodeRef(
+        project_id=row.project_id,
+        artifact_id=row.artifact_id,
+        episode_id=row.episode_id,
+        episode_version=row.episode_version,
+        demo_index=row.demo_index,
+        episode_manifest_sha256=row.episode_manifest_sha256,
+        binding_schema_version=row.binding_schema_version,
+        bound_at=_as_utc(row.bound_at),  # type: ignore[arg-type]
+        bound_by=row.bound_by,
     )
 
 
@@ -68,6 +88,7 @@ class SqlProcessingArtifactRepository:
                 size_bytes=artifact.size_bytes,
                 checksum_sha256=artifact.checksum_sha256,
                 source_ref=artifact.source_ref,
+                provenance=dict(artifact.provenance),
                 created_at=artifact.created_at,
                 created_by=artifact.created_by,
             )
@@ -109,6 +130,76 @@ class SqlProcessingArtifactRepository:
         if row is None or row.project_id != scope.project_id:
             return None
         return _artifact(row)
+
+    def add_episode_ref(
+        self,
+        scope: ProjectScope,
+        binding: ProcessingArtifactEpisodeRef,
+    ) -> ProcessingArtifactEpisodeRef:
+        """写入显式绑定；项目作用域与数据库复合 FK 双重拒绝越权串联。"""
+        scope.ensure(binding.project_id)
+        self._session.add(
+            ProcessingArtifactEpisodeRefModel(
+                project_id=binding.project_id,
+                artifact_id=binding.artifact_id,
+                episode_id=binding.episode_id,
+                episode_version=binding.episode_version,
+                demo_index=binding.demo_index,
+                episode_manifest_sha256=binding.episode_manifest_sha256,
+                binding_schema_version=binding.binding_schema_version,
+                bound_at=binding.bound_at,
+                bound_by=binding.bound_by,
+            )
+        )
+        self._session.flush()
+        return binding
+
+    def list_episode_refs_by_artifact(
+        self,
+        scope: ProjectScope,
+        artifact_id: UUID,
+    ) -> list[ProcessingArtifactEpisodeRef]:
+        """按 artifact 查询绑定；历史无绑定产物返回空列表。"""
+        rows = self._session.scalars(
+            select(ProcessingArtifactEpisodeRefModel)
+            .where(
+                ProcessingArtifactEpisodeRefModel.project_id == scope.project_id,
+                ProcessingArtifactEpisodeRefModel.artifact_id == artifact_id,
+            )
+            .order_by(ProcessingArtifactEpisodeRefModel.demo_index)
+        ).all()
+        return [_episode_ref(row) for row in rows]
+
+    def list_episode_refs_by_episode(
+        self,
+        scope: ProjectScope,
+        episode_id: UUID,
+    ) -> list[ProcessingArtifactEpisodeRef]:
+        """按 Episode 反查全部显式绑定，允许同一 Episode 对应多个 artifact。"""
+        rows = self._session.scalars(
+            select(ProcessingArtifactEpisodeRefModel)
+            .where(
+                ProcessingArtifactEpisodeRefModel.project_id == scope.project_id,
+                ProcessingArtifactEpisodeRefModel.episode_id == episode_id,
+            )
+            .order_by(
+                ProcessingArtifactEpisodeRefModel.artifact_id,
+                ProcessingArtifactEpisodeRefModel.demo_index,
+            )
+        ).all()
+        return [_episode_ref(row) for row in rows]
+
+    def list_episode_refs(self, scope: ProjectScope) -> list[ProcessingArtifactEpisodeRef]:
+        """按项目列出绑定；项目条件始终由服务端 scope 提供。"""
+        rows = self._session.scalars(
+            select(ProcessingArtifactEpisodeRefModel)
+            .where(ProcessingArtifactEpisodeRefModel.project_id == scope.project_id)
+            .order_by(
+                ProcessingArtifactEpisodeRefModel.artifact_id,
+                ProcessingArtifactEpisodeRefModel.demo_index,
+            )
+        ).all()
+        return [_episode_ref(row) for row in rows]
 
 
 __all__ = ["SqlProcessingArtifactRepository"]

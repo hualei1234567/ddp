@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -209,7 +210,12 @@ def parse_stream_extraction_ndjson(data: bytes, *, fps: float) -> list[dict[str,
     lines = [ln.strip() for ln in data.decode("utf-8").splitlines() if ln.strip()]
     if not lines:
         raise ValueError("STREAM_EXTRACTION NDJSON 为空")
-    meta = json.loads(lines[0]).get("_meta") or {}
+    header = json.loads(lines[0])
+    if not isinstance(header, Mapping):
+        raise ValueError("STREAM_EXTRACTION NDJSON 首行必须是对象")
+    meta = header.get("_meta") or {}
+    if not isinstance(meta, Mapping):
+        raise ValueError("STREAM_EXTRACTION NDJSON 的 _meta 必须是对象")
     if meta.get("action_source") != "PRESENT":
         raise ValueError(
             f"当前产物不含动作源（action_source={meta.get('action_source')!r}），"
@@ -220,23 +226,48 @@ def parse_stream_extraction_ndjson(data: bytes, *, fps: float) -> list[dict[str,
     act_by_idx: dict[int, list[float]] = {}
     for raw in lines[1:]:
         row = json.loads(raw)
+        if not isinstance(row, Mapping):
+            raise ValueError("STREAM_EXTRACTION 逐帧行必须是对象")
         kind = row.get("type")
-        idx = int(row["frame_index"])
+        if kind not in ("observation", "action"):
+            raise ValueError(f"未知 type: {kind!r}")
+        idx = _parse_stream_frame_index(row.get("frame_index"), kind)
+        values = _parse_stream_values(row.get("values"), kind, idx)
+        raw_ts = row.get("timestamp_ns")
+        timestamp_ns = _parse_stream_timestamp(raw_ts, kind, idx)
         if kind == "observation":
-            obs_by_idx[idx] = [float(v) for v in row["values"]]
-            raw_ts = row.get("timestamp_ns")
-            ts_by_idx[idx] = int(raw_ts) if raw_ts is not None else None
-        elif kind == "action":
-            act_by_idx[idx] = [float(v) for v in row["values"]]
+            if idx in obs_by_idx:
+                raise ValueError(f"重复 observation frame_index: {idx}")
+            obs_by_idx[idx] = values
+            ts_by_idx[idx] = timestamp_ns
+        else:
+            if idx in act_by_idx:
+                raise ValueError(f"重复 action frame_index: {idx}")
+            act_by_idx[idx] = values
 
     if not obs_by_idx or set(obs_by_idx) != set(act_by_idx):
         raise ValueError(
             "STREAM_EXTRACTION 产物的 observation 与 action 帧索引不对齐或为空"
         )
 
-    ordered = sorted(obs_by_idx)
+    _validate_contiguous_frame_indices(obs_by_idx, "observation")
+    _validate_contiguous_frame_indices(act_by_idx, "action")
+    try:
+        ordered = sorted(obs_by_idx)
+    except TypeError as exc:
+        raise ValueError("STREAM_EXTRACTION frame_index 无法排序") from exc
     all_have_ns = all(ts_by_idx.get(i) is not None for i in ordered)
     base_ns = int(ts_by_idx[ordered[0]]) if all_have_ns else 0  # type: ignore[arg-type]
+    if all_have_ns:
+        for previous, current in zip(ordered, ordered[1:]):
+            previous_ns = int(ts_by_idx[previous])  # type: ignore[arg-type]
+            current_ns = int(ts_by_idx[current])  # type: ignore[arg-type]
+            if current_ns <= previous_ns:
+                raise ValueError(
+                    "timestamp_ns 必须严格递增："
+                    f"frame_index {current} 的 {current_ns} <= "
+                    f"frame_index {previous} 的 {previous_ns}"
+                )
 
     return [
         {
@@ -248,6 +279,74 @@ def parse_stream_extraction_ndjson(data: bytes, *, fps: float) -> list[dict[str,
         }
         for pos, idx in enumerate(ordered)
     ]
+
+
+def _parse_stream_frame_index(raw_index: object, kind: object) -> int:
+    if not isinstance(raw_index, int) or isinstance(raw_index, bool):
+        raise ValueError(
+            f"{kind} frame_index 必须是整数，实际类型 {type(raw_index).__name__}"
+        )
+    if raw_index < 0:
+        raise ValueError(f"{kind} frame_index 不能为负数: {raw_index}")
+    return raw_index
+
+
+def _parse_stream_values(raw_values: object, kind: object, index: int) -> list[float]:
+    if (
+        not isinstance(raw_values, Sequence)
+        or isinstance(raw_values, str | bytes | bytearray)
+        or not raw_values
+    ):
+        raise ValueError(f"{kind} frame_index={index} 的 values 必须是非空数值序列")
+    values: list[float] = []
+    for value in raw_values:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError(
+                f"{kind} frame_index={index} 的 values 含非法值类型 "
+                f"{type(value).__name__}"
+            )
+        try:
+            number = float(value)
+        except (OverflowError, ValueError, TypeError) as exc:
+            raise ValueError(
+                f"{kind} frame_index={index} 的 values 含非法值: {value!r}"
+            ) from exc
+        if not math.isfinite(number):
+            raise ValueError(
+                f"{kind} frame_index={index} 的 values 含非法值: {value!r}"
+            )
+        values.append(number)
+    return values
+
+
+def _parse_stream_timestamp(
+    raw_timestamp: object, kind: object, index: int
+) -> int | None:
+    if raw_timestamp is None:
+        return None
+    if isinstance(raw_timestamp, bool) or not isinstance(raw_timestamp, int | str):
+        raise ValueError(
+            f"{kind} frame_index={index} 的 timestamp_ns 必须是整数纳秒，"
+            f"实际类型 {type(raw_timestamp).__name__}"
+        )
+    try:
+        return int(raw_timestamp)
+    except (OverflowError, ValueError, TypeError) as exc:
+        raise ValueError(
+            f"{kind} frame_index={index} 的 timestamp_ns 必须是整数纳秒"
+        ) from exc
+
+
+def _validate_contiguous_frame_indices(
+    frames: Mapping[int, list[float]], kind: str
+) -> None:
+    expected = set(range(len(frames)))
+    actual = set(frames)
+    if actual != expected:
+        raise ValueError(
+            f"{kind} frame_index 必须从 0 连续到 {len(frames) - 1}，实际为 "
+            f"{sorted(actual)}"
+        )
 
 
 __all__ = [

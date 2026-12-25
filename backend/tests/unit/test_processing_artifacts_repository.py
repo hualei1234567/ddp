@@ -86,6 +86,7 @@ def _artifact(
     attempt: int = 1,
     kind: str = ProcessingArtifactKind.METADATA.value,
     object_key: str = "processing-run/p/r/metadata/0000-mp4.json",
+    provenance: dict[str, object] | None = None,
 ) -> ProcessingArtifact:
     return ProcessingArtifact(
         artifact_id=uuid4(),
@@ -102,6 +103,7 @@ def _artifact(
         source_ref=f"raw/{project_id}/asset",
         created_at=NOW,
         created_by=actor_id,
+        provenance=provenance or {},
     )
 
 
@@ -111,7 +113,16 @@ def test_add_and_list_round_trip(factory: sessionmaker[Session]) -> None:
     with factory() as session:
         run_id = _run(session, project_id=ids.project_a, actor_id=ids.editor_a)
         repo = SqlProcessingArtifactRepository(session)
-        artifact = _artifact(project_id=ids.project_a, run_id=run_id, actor_id=ids.editor_a)
+        artifact = _artifact(
+            project_id=ids.project_a,
+            run_id=run_id,
+            actor_id=ids.editor_a,
+            provenance={
+                "demo_index": 4,
+                "source_ref": f"raw/{ids.project_a}/asset.hdf5",
+                "binding_status": "UNBOUND",
+            },
+        )
         repo.add(scope, artifact)
         session.commit()
 
@@ -129,6 +140,11 @@ def test_add_and_list_round_trip(factory: sessionmaker[Session]) -> None:
     assert stored.size_bytes == 512
     assert stored.checksum_sha256 == "a" * 64
     assert stored.source_ref == f"raw/{ids.project_a}/asset"
+    assert stored.provenance == {
+        "demo_index": 4,
+        "source_ref": f"raw/{ids.project_a}/asset.hdf5",
+        "binding_status": "UNBOUND",
+    }
     assert stored.created_at is not None
     assert stored.created_at.tzinfo is not None
 

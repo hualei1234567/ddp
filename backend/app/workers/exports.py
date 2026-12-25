@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.application.datasets.export_execution import ExportExecutionService
 from app.application.datasets.export_ports import ExportObjectStorage
 from app.application.datasets.exports import EXPORT_REQUESTED_EVENT
+from app.application.datasets.frame_artifact_reader import FrameArtifactReaderService
 from app.application.datasets.quality_gate import EpisodeQualityGate
 from app.application.ingestion.ports import ClaimedValidationEvent
 from app.core.config import Settings, get_settings
@@ -43,7 +44,9 @@ from app.infrastructure.repositories.dataset_repositories import (
 from app.infrastructure.repositories.export_jobs import SqlExportJobRepository
 from app.infrastructure.repositories.export_queue import SqlExportQueue
 from app.infrastructure.repositories.export_sources import SqlExportEpisodeSourceDirectory
+from app.infrastructure.repositories.processing_artifacts import SqlProcessingArtifactRepository
 from app.infrastructure.repositories.quality import SqlQualityRunRepository
+from app.infrastructure.storage.processing_objects import S3StageArtifactStore
 from app.infrastructure.storage.s3 import S3MultipartStorage
 
 logger = logging.getLogger("ddp.worker.exports")
@@ -70,6 +73,7 @@ def build_execution_service(
     settings: Settings,
     storage: ExportObjectStorage,
 ) -> ExportExecutionService:
+    processing_artifacts = SqlProcessingArtifactRepository(session)
     return ExportExecutionService(
         datasets=SqlDatasetRepository(session),
         versions=SqlDatasetVersionRepository(session),
@@ -82,6 +86,11 @@ def build_execution_service(
         outbox=SqlDatasetOutboxRepository(session),
         uow=session,
         artifact_chunk_size_bytes=settings.export_artifact_chunk_size_bytes,
+        frame_reader=FrameArtifactReaderService(
+            processing_artifacts,
+            processing_artifacts,
+            S3StageArtifactStore(storage),
+        ),
     )
 
 

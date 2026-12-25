@@ -17,6 +17,7 @@ from uuid import UUID
 
 from app.domain.identity.models import ProjectScope
 from app.domain.processing.artifacts import ProcessingArtifact
+from app.domain.processing.episode_refs import ProcessingArtifactEpisodeRef
 from app.domain.processing.models import ProcessingRun
 from app.domain.processing.steps import ProcessingStep
 
@@ -165,6 +166,26 @@ class ProcessingArtifactRepository(Protocol):
     def get(self, scope: ProjectScope, artifact_id: UUID) -> ProcessingArtifact | None: ...
 
 
+class ProcessingArtifactBindingRepository(Protocol):
+    """ProcessingArtifact→Episode 显式绑定的项目作用域端口。"""
+
+    def add_episode_ref(
+        self,
+        scope: ProjectScope,
+        binding: ProcessingArtifactEpisodeRef,
+    ) -> ProcessingArtifactEpisodeRef:
+        """写入一条不可变绑定；实现负责持久化唯一性约束。"""
+        ...
+
+    def list_episode_refs_by_artifact(
+        self,
+        scope: ProjectScope,
+        artifact_id: UUID,
+    ) -> list[ProcessingArtifactEpisodeRef]:
+        """读取当前项目内某个 artifact 的全部显式绑定。"""
+        ...
+
+
 __all__ = [
     "InputObjectInspector",
     "InputObjectReader",
@@ -172,6 +193,7 @@ __all__ = [
     "ObjectInspectionError",
     "ObjectMissingError",
     "ObjectTooLargeError",
+    "ProcessingArtifactBindingRepository",
     "ProcessingArtifactRepository",
     "ProcessingRunRepository",
     "ProcessingStepRepository",

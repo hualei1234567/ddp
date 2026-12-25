@@ -28,7 +28,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
@@ -97,6 +100,37 @@ def _checksum(value: object) -> str | None:
     return value
 
 
+def _json_object(value: object, field_name: str) -> dict[str, object]:
+    """校验并复制一个严格 JSON object，拒绝非字符串键和非 JSON 值。"""
+    if not isinstance(value, Mapping):
+        raise DomainValidationError(f"{field_name} 必须是 JSON 对象")
+    copied = _copy_json_value(value, field_name)
+    try:
+        json.dumps(copied, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    except (TypeError, ValueError) as exc:
+        raise DomainValidationError(f"{field_name} 必须是合法 JSON 对象") from exc
+    return copied
+
+
+def _copy_json_value(value: object, field_name: str) -> object:
+    if isinstance(value, Mapping):
+        copied: dict[str, object] = {}
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise DomainValidationError(f"{field_name} 的 JSON 键必须是字符串")
+            copied[key] = _copy_json_value(item, field_name)
+        return copied
+    if isinstance(value, list):
+        return [_copy_json_value(item, field_name) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_copy_json_value(item, field_name) for item in value)
+    if value is None or isinstance(value, bool | int | str):
+        return value
+    if isinstance(value, float) and math.isfinite(value):
+        return value
+    raise DomainValidationError(f"{field_name} 包含不支持的 JSON 类型")
+
+
 @dataclass(frozen=True, slots=True)
 class ProcessingArtifact:
     """一条运行产物记录；不可变，重试以新的 ``attempt`` 另起一行。"""
@@ -117,6 +151,8 @@ class ProcessingArtifact:
     source_ref: str | None = None
     created_at: datetime | None = None
     created_by: UUID | None = None
+    #: 产物血缘事实；空对象表示旧记录或阶段未提供额外 provenance。
+    provenance: Mapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "artifact_id", required_uuid(self.artifact_id, "artifact_id"))
@@ -163,6 +199,7 @@ class ProcessingArtifact:
                 max_length=ARTIFACT_OBJECT_KEY_MAX_LENGTH,
             ),
         )
+        object.__setattr__(self, "provenance", _json_object(self.provenance, "provenance"))
         object.__setattr__(self, "created_at", optional_aware(self.created_at, "created_at"))
         if self.created_by is not None:
             object.__setattr__(

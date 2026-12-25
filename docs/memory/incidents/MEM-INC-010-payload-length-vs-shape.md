@@ -13,13 +13,13 @@
   - 同类风险：任何 `for i in range(shape[0])` 配分块读取的地方都需复查
 - **影响与后续动作**：
   - 分块读取 API 必须同时返回「读取范围」与「实际行数」，调用方不许自己用 shape 推导
-  - 已加专项回归测试 `test_max_frames_limit_uses_actual_read_rows`
+  - 已加专项回归测试 `test_max_frames_is_a_chunk_size_and_never_truncates_dataset`
   - 责任人：数据平台；**已修复并加测试**
 
 ---
 
 #### 工程扩展字段
 
-- **check_ref**：`backend/tests/unit/test_stream_extraction_stage.py::test_max_frames_limit_uses_actual_read_rows`
+- **check_ref**：`backend/tests/unit/test_stream_extraction_stage.py::test_max_frames_is_a_chunk_size_and_never_truncates_dataset`
 - **recurrence**：`1`
 - **tags**：`chunked-read,slice,shape,off-by-n,data-fabrication,hdf5`

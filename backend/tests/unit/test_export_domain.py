@@ -533,7 +533,7 @@ def test_media_ref_rejects_bad_location_and_hash() -> None:
         )
 
 
-# ---- V31-042 切片 1：loadable_scope 由格式派生，与 verification_status 正交 ----
+# ---- V31-042：loadable_scope 默认兼容且由服务端事实快照控制 ----
 
 
 def test_loadable_scope_is_derived_from_format() -> None:
@@ -548,26 +548,24 @@ def test_loadable_scope_is_derived_from_format() -> None:
     assert EXPORT_FORMAT_LOADABLE_SCOPE[ExportFormat.LE_ROBOT] is ExportLoadableScope.METADATA_ONLY
 
 
-def test_loadable_scope_is_not_settable() -> None:
-    """scope 是派生值：dataclass init=False，外部无法注入与格式矛盾的值。"""
-    import dataclasses
-
+def test_loadable_scope_is_server_side_and_frozen_after_construction() -> None:
+    """对象不可变；内部方法才允许构造 FRAMES 快照。"""
     from app.domain.datasets.enums import ExportLoadableScope
 
     job = make_job()
     with pytest.raises(AttributeError):
         job.loadable_scope = ExportLoadableScope.FRAMES  # type: ignore[misc]
-    field = dataclasses.fields(job)
-    assert all(f.name != "loadable_scope" or f.init is False for f in field)
+    promoted = job.with_loadable_scope(ExportLoadableScope.FRAMES)
+    assert promoted.loadable_scope is ExportLoadableScope.FRAMES
 
 
-def test_loadable_scope_survives_replace_and_matches_format() -> None:
-    """replace 换格式后 scope 必须跟着换，不允许出现 CANONICAL+旧scope。"""
+def test_loadable_scope_survives_replace_as_a_result_snapshot() -> None:
+    """结果快照随任务对象复制，不因格式字段替换而被客户端隐式覆盖。"""
     from app.domain.datasets.enums import ExportLoadableScope
 
-    job = make_job()
+    job = make_job(loadable_scope=ExportLoadableScope.FRAMES)
     switched = replace(job, format="CANONICAL", format_version="ddp.canonical/1.0.0")
-    assert switched.loadable_scope is ExportLoadableScope.METADATA_ONLY
+    assert switched.loadable_scope is ExportLoadableScope.FRAMES
     assert switched.format != job.format
 
 

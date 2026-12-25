@@ -157,6 +157,11 @@ def test_stage_artifacts_are_registered(factory: sessionmaker[Session]) -> None:
             size_bytes=512,
             checksum_sha256="b" * 64,
             source_ref=f"raw/{ids.project_a}/asset",
+            provenance={
+                "demo_index": 3,
+                "source_ref": f"raw/{ids.project_a}/asset",
+                "binding_status": "UNBOUND",
+            },
         )
         pipeline = _pipeline(
             session, _handlers_emitting(artifact, asset_key=f"raw/{ids.project_a}/asset")
@@ -178,9 +183,26 @@ def test_stage_artifacts_are_registered(factory: sessionmaker[Session]) -> None:
     assert record.size_bytes == 512
     assert record.checksum_sha256 == "b" * 64
     assert record.source_ref == f"raw/{ids.project_a}/asset"
+    assert record.provenance == {
+        "demo_index": 3,
+        "source_ref": f"raw/{ids.project_a}/asset",
+        "binding_status": "UNBOUND",
+    }
     assert record.project_id == ids.project_a
     assert record.run_id == run.run_id
     assert record.created_by == ids.editor_a
+
+
+def test_stage_artifact_provenance_defaults_to_empty_object() -> None:
+    artifact = StageArtifact(
+        kind=ProcessingArtifactKind.METADATA,
+        object_key="processing-run/p/r/metadata/0000.json",
+        schema_version="ddp.processing.metadata/1.0.0",
+        content_type="application/json",
+        size_bytes=0,
+    )
+
+    assert artifact.provenance == {}
 
 
 def test_output_refs_projection_still_populated(factory: sessionmaker[Session]) -> None:
