@@ -55,9 +55,10 @@
 | 相关服务 | `unitree-g1-monitor.service`、`unitree-g1-wbc.service`、`unitree-g1-hmi-upload-chongqing.service` 均 active/running | VERIFIED（只读） |
 | 采集/遥操进程 | `wbc_pico_teleop` 带 `--record`；`g1_monitor`、camera server、`hmi-auto-upload` 在运行 | VERIFIED（只读） |
 | 数据活动 | `data/public` 可见近期 `.mcap` 与 `metadata.json` 文件；只读取文件时间/大小，不读取内容 | VERIFIED（只读） |
+| 已完成采集元数据 | 已完成记录的 metadata 显示 `Unitree / G1`、设备序列号 `19545`、metadata version `1.0.0`、时长约 `100.899899245s`；只读取字段摘要 | VERIFIED（只读真实证据） |
 | 现场安全边界 | 当前正在采集人员/场景，不能停止服务、重启、复位、接管、发 DDS、修改网络/配置 | HARD BLOCKER（安全） |
 | 硬件 Pilot | 尚未执行站立/动作/遥操/标定/急停/安全员签字验收 | BLOCKED（必须现场批准） |
-| 时钟与标定 | 仅确认主机和进程存在，未取得机器人/相机/动作源的时钟偏移、标定版本、序列号和安全验收证据 | BLOCKED |
+| 时钟与标定 | 设备序列号已从已完成 metadata 读到，但 metadata 未提供可验收的时钟同步、标定版本或安全签字字段 | BLOCKED |
 
 ## 6. GPU/模型/Badcase 未闭环
 
