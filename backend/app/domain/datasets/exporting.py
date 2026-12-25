@@ -687,7 +687,7 @@ def build_artifact_manifest(
 ) -> dict[str, object]:
     entries = [artifact.to_entry() for artifact in artifacts]
     total_bytes = sum(artifact.size_bytes for artifact in artifacts)
-    return {
+    manifest = {
         "export_job_id": str(job.export_job_id),
         "format": job.format.value if hasattr(job.format, "value") else str(job.format),
         "format_version": job.format_version,
@@ -700,6 +700,9 @@ def build_artifact_manifest(
         "aggregate_sha256": aggregate,
         "verification_status": _artifact_verification_status(job.format),
     }
+    if getattr(job.loadable_scope, "value", job.loadable_scope) == "FRAMES":
+        manifest["loadable_scope"] = "FRAMES"
+    return manifest
 
 
 def manifest_bytes(manifest: Mapping[str, object]) -> bytes:

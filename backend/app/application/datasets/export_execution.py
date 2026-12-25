@@ -19,6 +19,12 @@ from app.application.datasets.export_ports import (
     ExportJobRepository,
     ExportObjectStorage,
 )
+from app.application.datasets.frame_artifact_reader import FrameArtifactReader
+from app.application.datasets.frame_export import (
+    FrameExportAssemblyError,
+    FrameExportReadError,
+    assemble_frame_export,
+)
 from app.application.datasets.ports import (
     AuditRepository,
     DatasetItemRepository,
@@ -36,7 +42,9 @@ from app.domain.datasets.canonical import sha256_text
 from app.domain.datasets.enums import (
     DatasetStatus,
     DatasetVersionStatus,
+    ExportFormat,
     ExportJobStatus,
+    ExportLoadableScope,
 )
 from app.domain.datasets.errors import (
     ArchiveBlockedError,
@@ -95,6 +103,7 @@ class ExportExecutionService:
         outbox: OutboxRepository,
         uow: UnitOfWork,
         artifact_chunk_size_bytes: int,
+        frame_reader: FrameArtifactReader,
     ) -> None:
         self._datasets = datasets
         self._versions = versions
@@ -107,6 +116,7 @@ class ExportExecutionService:
         self._outbox = outbox
         self._uow = uow
         self._chunk_size = artifact_chunk_size_bytes
+        self._frame_reader = frame_reader
 
     def execute(
         self,
@@ -178,13 +188,31 @@ class ExportExecutionService:
         except ValueError as exc:
             return self._fail(scope, job, moment, "export_job_failed", str(exc))
 
+        output_job = job
+        if job.format is ExportFormat.LE_ROBOT:
+            try:
+                frame_plan = assemble_frame_export(
+                    scope,
+                    tuple(items),
+                    reader=self._frame_reader,
+                    metadata_artifacts=artifacts,
+                    job=job,
+                )
+            except FrameExportReadError as exc:
+                return self._fail(scope, job, moment, exc.code, str(exc))
+            except FrameExportAssemblyError as exc:
+                return self._fail(scope, job, moment, exc.code, str(exc))
+            if frame_plan is not None:
+                artifacts = frame_plan.artifacts
+                output_job = job.with_loadable_scope(ExportLoadableScope.FRAMES)
+
         written = 0
         total_bytes = 0
         # 契约：「输出路径/产物冲突；不得静默覆盖成功产物」。retry 会复用同一个
         # output_prefix（见 ExportJob.retry），因此重跑时前缀下可能已有上次成功
         # 或部分写出的对象。这里先探测，一旦发现已存在对象就确定性失败，
         # 绝不覆盖——覆盖会让历史产物的 Hash 与实际内容脱钩。
-        conflict = self._detect_output_conflict(job, artifacts)
+        conflict = self._detect_output_conflict(output_job, artifacts)
         if conflict is not None:
             return self._fail(
                 scope,
@@ -195,6 +223,8 @@ class ExportExecutionService:
             )
         for artifact in artifacts:
             job = self._load(scope, job_id)
+            if output_job.loadable_scope is ExportLoadableScope.FRAMES:
+                job = job.with_loadable_scope(ExportLoadableScope.FRAMES)
             if job.status is ExportJobStatus.CANCELLED:
                 return job
             if deadline is not None and moment >= deadline:
@@ -244,6 +274,8 @@ class ExportExecutionService:
             content_type="application/json",
         )
         job = self._load(scope, job_id)
+        if output_job.loadable_scope is ExportLoadableScope.FRAMES:
+            job = job.with_loadable_scope(ExportLoadableScope.FRAMES)
         if job.status is ExportJobStatus.CANCELLED:
             return job
         try:
