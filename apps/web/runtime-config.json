@@ -1,4 +1,5 @@
 {
-  "apiBase": "https://exactly-delivers-nav-bloom.trycloudflare.com",
-  "note": "Public API Quick Tunnel refreshed on 2026-12-28; no credentials in this file."
+  "apiBase": "https://ddp-web.pages.dev",
+  "serverOrigin": "https://exactly-delivers-nav-bloom.trycloudflare.com",
+  "note": "Browser requests use the same-origin Pages API proxy; serverOrigin is consumed by the Pages Function."
 }
