@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import ClassVar, Self
 from uuid import UUID
 
+from app.domain.devices.bastion import validate_bastion_capability
 from app.domain.devices.enums import (
     DeviceType,
     FrameConvention,
@@ -216,6 +217,8 @@ class Device(_LifecycleActions):
             "capability_profile",
             frozen_mapping(self.capability_profile, "capability_profile"),
         )
+        if self.device_type is DeviceType.BASTION_HOST:
+            validate_bastion_capability(self.capability_profile)
         if self.version < 1:
             raise DomainValidationError("version 必须大于等于 1")
 

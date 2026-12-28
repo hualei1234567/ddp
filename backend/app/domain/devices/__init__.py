@@ -1,5 +1,6 @@
 """设备、机器人、传感器与标定领域。"""
 
+from app.domain.devices.bastion import validate_bastion_capability
 from app.domain.devices.calibration import CalibrationProfile, CalibrationRecord
 from app.domain.devices.enums import (
     CalibrationScope,
@@ -57,4 +58,5 @@ __all__ = [
     "SensorSyncMode",
     "SensorType",
     "VersionConflictError",
+    "validate_bastion_capability",
 ]

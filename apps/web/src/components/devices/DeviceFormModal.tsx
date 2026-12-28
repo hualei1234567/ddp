@@ -1,4 +1,14 @@
-import { Form, Input, Modal, Select, Space, Typography, message } from "antd";
+import {
+  Alert,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Space,
+  Typography,
+  message,
+} from "antd";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -34,6 +44,11 @@ interface DeviceFormValues {
   location_id?: string | null;
   /** JSON 对象文本；留空表示不设置。 */
   capability_profile?: string;
+  bastion_host?: string;
+  bastion_port?: number;
+  bastion_credential_ref?: string;
+  bastion_network_zone?: string;
+  bastion_purpose?: string;
 }
 
 interface DeviceFormModalProps {
@@ -52,6 +67,11 @@ function toOptional(value: string | undefined): string | null {
 }
 
 function initialValues(device: Device | null | undefined): DeviceFormValues {
+  const bastion = device?.capability_profile?.bastion;
+  const bastionRecord =
+    bastion && typeof bastion === "object" && !Array.isArray(bastion)
+      ? (bastion as Record<string, unknown>)
+      : null;
   return {
     code: device?.code ?? "",
     name: device?.name ?? "",
@@ -64,9 +84,24 @@ function initialValues(device: Device | null | undefined): DeviceFormValues {
     hardware_version: device?.hardware_version ?? "",
     location_id: device?.location_id ?? null,
     capability_profile:
-      device && Object.keys(device.capability_profile ?? {}).length > 0
+      device &&
+      device.device_type !== "BASTION_HOST" &&
+      Object.keys(device.capability_profile ?? {}).length > 0
         ? JSON.stringify(device.capability_profile, null, 2)
         : "",
+    bastion_host: typeof bastionRecord?.host === "string" ? bastionRecord.host : "",
+    bastion_port:
+      typeof bastionRecord?.port === "number" ? bastionRecord.port : 22,
+    bastion_credential_ref:
+      typeof bastionRecord?.credential_ref === "string"
+        ? bastionRecord.credential_ref
+        : "",
+    bastion_network_zone:
+      typeof bastionRecord?.network_zone === "string"
+        ? bastionRecord.network_zone
+        : "",
+    bastion_purpose:
+      typeof bastionRecord?.purpose === "string" ? bastionRecord.purpose : "",
   };
 }
 
@@ -86,6 +121,7 @@ export default function DeviceFormModal({
   onSaved,
 }: DeviceFormModalProps) {
   const [form] = Form.useForm<DeviceFormValues>();
+  const deviceType = Form.useWatch("device_type", form);
   const [submitting, setSubmitting] = useState(false);
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -124,10 +160,6 @@ export default function DeviceFormModal({
   const submit = async () => {
     try {
       const values = await form.validateFields();
-      const capability = parseJsonObjectText(
-        values.capability_profile ?? "",
-        "能力描述",
-      );
       const base = {
         code: values.code.trim(),
         name: values.name.trim(),
@@ -140,6 +172,19 @@ export default function DeviceFormModal({
         hardware_version: toOptional(values.hardware_version),
         location_id: values.location_id ?? null,
       };
+      const capability =
+        deviceType === "BASTION_HOST"
+          ? {
+              bastion: {
+                host: values.bastion_host?.trim() ?? "",
+                port: values.bastion_port ?? 22,
+                protocol: "SSH",
+                credential_ref: values.bastion_credential_ref?.trim() ?? "",
+                network_zone: toOptional(values.bastion_network_zone),
+                purpose: toOptional(values.bastion_purpose),
+              },
+            }
+          : parseJsonObjectText(values.capability_profile ?? "", "能力描述");
       setSubmitting(true);
       let saved: DeviceRecord;
       if (mode === "edit") {
@@ -214,6 +259,50 @@ export default function DeviceFormModal({
               <Input placeholder="主控计算单元" />
             </Form.Item>
           </Space>
+          {deviceType === "BASTION_HOST" ? (
+            <>
+              <Alert
+                type="info"
+                showIcon
+                message="跳板机只登记连接拓扑"
+                description="平台不保存密码、私钥或 Token，也不提供任意远程 Shell；凭据请填写外部密钥系统引用。"
+              />
+              <Space size={12} style={{ width: "100%" }} align="start">
+                <Form.Item
+                  name="bastion_host"
+                  label="跳板机主机"
+                  rules={[{ required: true, max: 255 }]}
+                  style={{ flex: 2 }}
+                >
+                  <Input placeholder="bastion.example.com / 192.168.1.10" />
+                </Form.Item>
+                <Form.Item
+                  name="bastion_port"
+                  label="SSH 端口"
+                  rules={[{ required: true, type: "number", min: 1, max: 65535 }]}
+                  style={{ flex: 1 }}
+                >
+                  <InputNumber min={1} max={65535} style={{ width: "100%" }} />
+                </Form.Item>
+              </Space>
+              <Form.Item
+                name="bastion_credential_ref"
+                label="凭据引用"
+                rules={[{ required: true, max: 200 }]}
+                extra="仅填写 Vault / Secret Manager 中的引用名，不要填写密码或私钥。"
+              >
+                <Input placeholder="vault://ddp/prod/bastion-g1" />
+              </Form.Item>
+              <Space size={12} style={{ width: "100%" }} align="start">
+                <Form.Item name="bastion_network_zone" label="网络区" style={{ flex: 1 }}>
+                  <Input maxLength={120} placeholder="重庆数采基地 / 192.168.123.0/24" />
+                </Form.Item>
+                <Form.Item name="bastion_purpose" label="用途" style={{ flex: 1 }}>
+                  <Input maxLength={200} placeholder="G1 采集工作站跳转入口" />
+                </Form.Item>
+              </Space>
+            </>
+          ) : null}
           <Space size={12} style={{ width: "100%" }} align="start">
             <Form.Item
               name="device_type"
@@ -257,13 +346,15 @@ export default function DeviceFormModal({
               <Input maxLength={64} />
             </Form.Item>
           </Space>
-          <Form.Item
-            name="capability_profile"
-            label="能力描述（JSON 对象，可选）"
-            extra="能力字段由后续契约冻结；这里只校验是合法 JSON 对象，不解释键的语义。"
-          >
-            <Input.TextArea rows={4} placeholder='{"cameras": 2, "gripper": "two_finger"}' />
-          </Form.Item>
+          {deviceType !== "BASTION_HOST" ? (
+            <Form.Item
+              name="capability_profile"
+              label="能力描述（JSON 对象，可选）"
+              extra="能力字段由后续契约冻结；这里只校验是合法 JSON 对象，不解释键的语义。"
+            >
+              <Input.TextArea rows={4} placeholder='{"cameras": 2, "gripper": "two_finger"}' />
+            </Form.Item>
+          ) : null}
           <Typography.Text type="secondary">
             状态、版本与审计字段由服务端维护；状态动作在设备详情页执行。
           </Typography.Text>
