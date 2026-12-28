@@ -1,4 +1,5 @@
 {
-  "apiBase": "https://insert-favorites-calibration-bluetooth.trycloudflare.com",
-  "note": "后端公网地址。当前为 Quick Tunnel（重启会变）；未购买自定义域名，继续使用 Cloudflare Quick Tunnel。改这里并提交即可，无需重建前端。"
+  "apiBase": "https://ddp-web.pages.dev",
+  "serverOrigin": "https://exactly-delivers-nav-bloom.trycloudflare.com",
+  "note": "浏览器通过 ddp-web.pages.dev 同源 API 代理访问后端；serverOrigin 由 Pages Function 使用，可在此更新而无需改前端。"
 }
