@@ -20,9 +20,7 @@ def test_upgrade_adds_bastion_to_check() -> None:
     source = inspect.getsource(migration)
     tree = ast.parse(source)
     upgrade = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "upgrade"
+        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "upgrade"
     )
     body = ast.get_source_segment(source, upgrade) or ""
     assert "BASTION_HOST" in source
@@ -34,9 +32,7 @@ def test_downgrade_refuses_existing_bastions() -> None:
     source = inspect.getsource(migration)
     tree = ast.parse(source)
     downgrade = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "downgrade"
+        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "downgrade"
     )
     body = "".join((ast.get_source_segment(source, downgrade) or "").split())
     assert "SELECTCOUNT(*)FROM{_TABLE}WHERE{_COLUMN}=:bastion" in body

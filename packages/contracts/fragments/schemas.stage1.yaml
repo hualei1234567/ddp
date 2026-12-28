@@ -22,6 +22,7 @@ LifecycleStatus:
   enum: [PROVISIONED, ACTIVE, IN_MAINTENANCE, FAULT, SUSPENDED, RETIRED]
 DeviceType:
   type: string
+  x-extensible-enum: true
   enum: [COMPUTE, CONTROLLER, CAMERA_RIG, TELEOP, GRIPPER, BASTION_HOST, OTHER]
 SensorType:
   type: string
