@@ -13,6 +13,7 @@ export const DEVICE_TYPE_VALUES = [
   "CAMERA_RIG",
   "TELEOP",
   "GRIPPER",
+  "BASTION_HOST",
   "OTHER",
 ] as const;
 

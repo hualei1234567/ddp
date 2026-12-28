@@ -74,6 +74,11 @@ function DeviceOverview({
   device: Device;
   freshness: DeviceFreshness;
 }) {
+  const bastion = device.capability_profile?.bastion;
+  const bastionProfile =
+    bastion && typeof bastion === "object" && !Array.isArray(bastion)
+      ? (bastion as Record<string, unknown>)
+      : null;
   return (
     <Space direction="vertical" size={16} className="ddp-stack">
       <Alert
@@ -82,6 +87,32 @@ function DeviceOverview({
         message="状态以服务端为准"
         description="本页展示设备档案、状态动作与标定记录。启用前服务端会校验必需的标定是否生效；非法状态迁移与版本冲突会被服务端拒绝。"
       />
+      {device.device_type === "BASTION_HOST" && bastionProfile ? (
+        <Alert
+          type="warning"
+          showIcon
+          message="跳板机连接拓扑"
+          description={
+            <Descriptions column={{ xs: 1, sm: 2 }} size="small" bordered>
+              <Descriptions.Item label="主机">
+                {String(bastionProfile.host ?? "-")}
+              </Descriptions.Item>
+              <Descriptions.Item label="SSH 端口">
+                {String(bastionProfile.port ?? "-")}
+              </Descriptions.Item>
+              <Descriptions.Item label="凭据引用">
+                {String(bastionProfile.credential_ref ?? "-")}
+              </Descriptions.Item>
+              <Descriptions.Item label="网络区">
+                {String(bastionProfile.network_zone ?? "-")}
+              </Descriptions.Item>
+              <Descriptions.Item label="用途" span={2}>
+                {String(bastionProfile.purpose ?? "-")}
+              </Descriptions.Item>
+            </Descriptions>
+          }
+        />
+      ) : null}
       <Descriptions column={{ xs: 1, sm: 1, md: 2 }} size="middle" bordered>
         <Descriptions.Item label="设备名称">
           {device.name}

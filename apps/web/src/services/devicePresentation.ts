@@ -59,6 +59,7 @@ const DEVICE_TYPE_LABELS: Record<string, string> = {
   CAMERA_RIG: "相机组",
   TELEOP: "遥操作设备",
   GRIPPER: "夹爪",
+  BASTION_HOST: "跳板机",
   OTHER: "其他",
 };
 

@@ -29,6 +29,7 @@ class DeviceType(StrEnum):
     CAMERA_RIG = "CAMERA_RIG"
     TELEOP = "TELEOP"
     GRIPPER = "GRIPPER"
+    BASTION_HOST = "BASTION_HOST"
     OTHER = "OTHER"
 
 
